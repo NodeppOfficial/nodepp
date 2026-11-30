@@ -81,54 +81,56 @@ protected:
         auto y = obj->queue .as (x->data);
         auto o = obj->normal.get()->prev ? 1 : -1;
         
+        if( y->data.second->flag & TASK_STATE::USED   ){ 
+            obj->normal.prev ( ); 
+        return 0; }
+        
         if( y->data.second->flag & TASK_STATE::CLOSED ){ 
+            obj->normal.prev ( );
             obj->normal.erase(x);
             obj->queue .erase(y); 
         return 1; } 
 
-        if( y->data.second->flag & TASK_STATE::USED   ){ 
-            obj->normal.prev(); 
-        return 0; }
-
         y->data.second->flag |= TASK_STATE::USED;
 
-        uchar_64 d=0; while( ([&](){ do {
+        uchar_64 d=0; while( ([&](){
             
-            do{ int  c = y->data   .first(); 
-                auto z = coroutine::getno();
-
-            if( c==1 && ( z.flag & coroutine::STATE::CO_STATE_DELAY ) )
+            do{ int c=y->data.first (); auto z = coroutine::getno();
+            if( obj->normal.empty() ){ return -1; }
+            if( c==1 && z.flag&coroutine::STATE::CO_STATE_DELAY )
               { d=z.delay; goto GOT3; } switch(c) {
                 case  1  : goto GOT1;   break;
                 case -1  : goto GOT2;   break;
                 case  0  : goto GOT4;   break;
             } } while(0) ;
 
-            break; GOT1:;
+            GOT1:;
 
                 y->data.second->flag &=~ TASK_STATE::USED; 
-                obj->normal.prev();
+                obj->normal.prev(); return -1;
 
-            break; GOT2:;
+            GOT2:;
 
                 y->data.second->flag = TASK_STATE::CLOSED;
+                /*---------------*/ return -1;
 
-            break; GOT3:; do {
+            GOT3:; do {
 
                 y->data.second->flag &=~ TASK_STATE::USED;  
 
-                uchar_64 max__time =    (uchar_32) -1;
+                uchar_64 max__time = (uchar_32) -1;
                 uchar_64 wake_time = min( d+process::now(), max__time );
                 auto z = obj->blocked.as( get_nearest_timeout( wake_time ) );
                 
                 obj->blocked.insert( z, NODE_TASK( { wake_time, y } ));
                 obj->normal .erase ( x ); 
 
-            } while(0); break; GOT4:;
+            return -1; } while(0);
 
-        } while(0); return -1; })() >= 0 ){ /* unused */ }
-                    return  o; 
-        } while(0); return -1;
+            GOT4:;
+
+        return -1; })() >= 0 ){ /*unused*/ }
+        return  o; } while(0); return -1;
 
     }
 
@@ -252,37 +254,39 @@ public: loop_t() noexcept : obj( 0UL ) {}
         auto o = obj->queue.get()->prev ? 1 : -1;
         
         if( x->data.second->flag & TASK_STATE::USED   ){ 
-            obj->queue.prev(); 
+            obj->queue.prev ( ); 
         return 0; }
         
         if( x->data.second->flag & TASK_STATE::CLOSED ){ 
+            obj->queue.prev ( );
             obj->queue.erase(x); 
         return 1; } 
 
         x->data.second->flag |= TASK_STATE::USED;
 
-        while( ([&](){ do {
+        while( ([&](){
             
-            do{ int c=x->data.first(); switch(c) {
+            do{ int c=x->data.first();
+            if( obj->queue.empty() ){ return -1; } switch(c) {
                 case  1 : goto GOT1; break;
                 case -1 : goto GOT2; break;
                 case  0 : goto GOT3; break;
             } } while(0);
 
-            break; GOT1:;
+            GOT1:;
 
                 x->data.second->flag &=~ TASK_STATE::USED; 
-                obj->queue.prev();
+                obj->queue.prev(); return -1;
 
-            break; GOT2:;
+            GOT2:;
 
                 x->data.second->flag = TASK_STATE::CLOSED;
+                /*---------------*/ return -1;
 
-            break; GOT3:;
+            GOT3:;
 
-        } while(0); return -1; })() >= 0 ){ /* unused */ }
-                    return  o; 
-        } while(0); return -1;
+        return -1; })() >= 0 ){ /*unused*/ }
+        return  o; } while(0); return -1;
 
     }
 

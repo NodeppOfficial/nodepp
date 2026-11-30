@@ -79,7 +79,6 @@ namespace nodepp { namespace stream {
     ){
 
         if( fa.is_closed() ){ rej( except_t( "closed stream" ) ); return; }
-
         ptr_t<string_t> bff ( 0UL );
 
         fa.onData ([=]( string_t chunk ){ *bff += chunk; });
@@ -111,18 +110,19 @@ namespace nodepp { namespace stream {
     ){
 
         ulong time = timeout==0UL? 0UL: timeout + process::now();
+        auto clb   = [=]( const T& fa ){
 
-        process::poll( fa, POLL_STATE::READ | POLL_STATE::EDGE, [=]( const T& fa ){
-
-            int c=0; if( time!=0 && process::now()<time ){ rej("timeout"); return -1; }
-            if( !fa.get_borrow().empty() ) /*---------*/ { res(fa); /*--*/ return -1; }
+            int c=0; if( time>0 && time<process::now() ){ rej("timeout"); return -1; }
+            if( !fa.get_borrow().empty() ) /*--------*/ { res(fa); /*--*/ return -1; }
 
             while((c=fa._read( fa.get_buffer_data(), fa.get_buffer_size() ))==-2)
                  { /*---------------------------*/ return  1; }
             if   ( c<=0 ){ rej( "stream closed" ); return -1; } 
             fa.set_borrow( string_t( fa.get_buffer_data(),c ) ); res( fa );
 
-        return -1; }, 0UL, fa );
+        return -1; };
+        
+        if( clb(fa)==1 ){ process::poll( fa, POLL_STATE::READ | POLL_STATE::EDGE, clb, 0UL, fa ); }
 
     }); }
 
@@ -133,17 +133,18 @@ namespace nodepp { namespace stream {
     ){
 
         ulong time = timeout==0UL? 0UL: timeout + process::now();
-        ptr_t<ulong> by   ( 0UL, 0UL );
+        ptr_t<ulong> by ( 0UL, 0UL );
+        auto clb   = [=]( const T& fa ){
 
-        process::poll( fa, POLL_STATE::WRITE | POLL_STATE::EDGE, [=]( const T& fa ){
+            int c=0; if( time>0 && time<process::now() ){ rej("timeout"); return -1; }
 
-            int c=0; if( time!=0 && process::now()<time ){ rej("timeout"); return -1; }
-
-            while((c=fa._write_ ( message.get(), message.size(), &by ))==-2)
+            while((c=fa._write_( message.get(), message.size(), &by ))==-2)
                  { /*---------------------------*/ return  1; }
             if   ( c<=0 ){ rej( "stream closed" ); return -1; } res( fa );
 
-        return -1; }, 0UL, fa );
+        return -1; }; 
+        
+        if( clb(fa)==1 ){ process::poll( fa, POLL_STATE::READ | POLL_STATE::EDGE, clb, 0UL, fa ); }
 
     }); }
 

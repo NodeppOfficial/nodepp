@@ -1,5 +1,3 @@
-#define MAX_BATCH 10
-
 /*────────────────────────────────────────────────────────────────────────────*/
 
 #include <nodepp/nodepp.h>
@@ -13,7 +11,7 @@ using namespace nodepp;
 
 /*────────────────────────────────────────────────────────────────────────────*/
 
-atomic_t<int> worker_counter = 0;
+atomic_t<int> counter = 0;
 
 void onWorker(){
 
@@ -21,7 +19,7 @@ void onWorker(){
     coBegin
 
         while( true ){
-            console::log( "hello world", worker_counter.add(1) );
+            console::log( "hello world", counter.add(1) );
         coDelay( rand() % 1000 ); process::clear(); }
 
     coFinish
@@ -37,7 +35,7 @@ void onMain(){
     coBegin
 
         while( true ){ 
-        while( process::size() > MAX_BATCH ){ coDelay(100); }
+        while( process::size() > NODEPP_MAX_BATCH_SIZE ){ coDelay(100); }
 
             worker::add([=](){
                 console::log( "--->", process::size() );

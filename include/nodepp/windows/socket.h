@@ -41,7 +41,7 @@ namespace nodepp {
 struct ip_t    { string_t host; uint port; int family; };
 struct agent_t {
     ulong buffer_size    = NODEPP_CHUNK_SIZE;
-    ulong conn_timeout   = 60000;
+    ulong conn_timeout   = 10000;
     ulong recv_timeout   = 0;
     ulong send_timeout   = 0;
     bool  reuse_address  = 1;

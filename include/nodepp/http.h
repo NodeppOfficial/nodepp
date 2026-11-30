@@ -119,7 +119,7 @@ namespace nodepp { struct fetch_t {
 
 /*────────────────────────────────────────────────────────────────────────────*/
 
-namespace nodepp { class http_t : public socket_t, public generator_t {
+namespace nodepp { class http_t : public socket_t {
 protected:
 
     struct DONE { len_t size; uchar state; };
@@ -172,7 +172,7 @@ public:
     /*─······································································─*/
 
     template< class... T > 
-    http_t( const T&... args ) noexcept : socket_t( args... ), http( 0UL ) {}
+    http_t( T... args ) noexcept : socket_t( args... ), http( 0UL ) {}
 
     /*─······································································─*/
 
@@ -182,9 +182,11 @@ public:
             regex_t( "[^ \r]+" ),
             regex_t( "^[^?#]+" ),
             regex_t( "?[^#]+"  )
-        });
+        }); 
         
-    coBegin
+        uchar_64 _time_=0, _state_=0; int c=0;
+        
+    while( (c=([&](){ coBegin
 
         set_recv_mode( nullptr ); if( is_server() ) { set_send_mode( nullptr ); }
     
@@ -212,7 +214,7 @@ public:
         http->read.borrow = type::move( get_borrow( ) ); 
         set_recv_mode( headers ); /*-----*/ coStay(0);
 
-    coFinish }
+    coFinish })())==1 ){ /*unused*/ } return c; }
     
     /*─······································································─*/
 
@@ -335,13 +337,7 @@ public:
 namespace nodepp { namespace http {
 
     inline tcp_t server( function_t<void,http_t> cb, agent_t* opt=nullptr ){
-    return tcp_t([=]( http_t cli ){ int c =0; 
-        
-        while((c=cli.read_header())==1){ 
-        if   ( cli.is_waiting()){ process::next(); }}
-        if( c!=0 ){ cli.close(); return; } 
-        
-    cb(cli); }, opt ); }
+    return tcp_t([=]( http_t cli ){ if( cli.read_header()==0 ){ cb(cli); } }, opt ); }
 
     /*─······································································─*/
 
@@ -364,12 +360,9 @@ namespace nodepp { namespace http {
 
         stream::readable( cli, 0UL ).then([=]( http_t cli ){ int c=0;
                 
-            while((c=cli.read_header())==1){ 
-            if   ( cli.is_waiting()){ process::next(); }}
-
-            if( c==0 ){ res(cli); return; } cli.close();
-
-            rej(except_t("Could not connect to server"));
+            if( cli.read_header()!=0 ){ 
+                rej(except_t("Could not connect to server"));
+            }   res(cli);
 
         }).fail([=]( except_t /*unused*/ ){
             rej(except_t("Could not connect to server"));

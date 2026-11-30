@@ -19,7 +19,7 @@
 
 /*────────────────────────────────────────────────────────────────────────────*/
 
-namespace nodepp { class https_t : public ssocket_t, public generator_t {
+namespace nodepp { class https_t : public ssocket_t {
 protected:
 
     struct DONE { len_t size; uchar state; };
@@ -72,7 +72,7 @@ public:
     /*─······································································─*/
 
     template< class... T > 
-    https_t( const T&... args ) noexcept : ssocket_t( args... ), http( 0UL ) {}
+    https_t( T... args ) noexcept : ssocket_t( args... ), http( 0UL ) {}
 
     /*─······································································─*/
 
@@ -84,7 +84,9 @@ public:
             regex_t( "?[^#]+"  )
         });
         
-    coBegin
+        uchar_64 _time_=0, _state_=0; int c=0;
+        
+    while( (c=([&](){ coBegin
 
         set_recv_mode( nullptr ); if( is_server() ) { set_send_mode( nullptr ); }
     
@@ -112,7 +114,7 @@ public:
         http->read.borrow = type::move( get_borrow( ) ); 
         set_recv_mode( headers ); /*-----*/ coStay(0);
 
-    coFinish }
+    coFinish })())==1 ){ /*unused*/ } return c; }
     
     /*─······································································─*/
 
@@ -235,13 +237,7 @@ public:
 namespace nodepp { namespace https {
 
     inline tls_t server( function_t<void,https_t> cb, ssl_t* ssl=nullptr, agent_t* opt=nullptr ){
-    return tls_t([=]( https_t cli ){ int c =0; 
-        
-        while((c=cli.read_header())==1){ 
-        if   ( cli.is_waiting()){ process::next(); }}
-        if( c!=0 ){ cli.close(); return; } 
-        
-    cb(cli); }, ssl, opt ); }
+    return tls_t([=]( https_t cli ){ if( cli.read_header()==0 ){ cb(cli); } }, ssl, opt ); }
 
     /*─······································································─*/
 
@@ -263,14 +259,11 @@ namespace nodepp { namespace https {
             cli.set_timeout ( fetch.timeout ); 
             cli.write_header( fetch, dir  );
 
-        stream::readable( cli, 0UL ).then([=]( https_t cli ){ int c=0;
+        stream::readable( cli, 0UL ).then([=]( https_t cli ){
                 
-            while((c=cli.read_header())==1){ 
-            if   ( cli.is_waiting()){ process::next(); }}
-
-            if( c==0 ){ res(cli); return; } cli.close();
-
-            rej(except_t("Could not connect to server"));
+            if( cli.read_header()!=0 ){ 
+                rej(except_t("Could not connect to server"));
+            }   res(cli);
 
         }).fail([=]( except_t /*unused*/ ){
             rej(except_t("Could not connect to server"));

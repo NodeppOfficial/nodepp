@@ -83,18 +83,14 @@ public:
             onError.emit(err); return err; 
         }
 
-        auto self = type::bind(this); process::add([=](){
-
-            clb(sk); self->onSocket.emit( self, sk );
-            /*----*/ self->obj->func(sk);
+        clb(sk); onSocket.emit( type::bind(this), sk );
+        /*----*/ obj->func(sk);
                 
-            if( sk.is_available() ){ 
-                sk.onOpen      .emit(  );
-                self->onOpen   .emit(sk); 
-                self->onConnect.emit(sk); 
-            }
-
-        return -1; });
+        if( sk.is_available() ){ 
+            sk.onOpen.emit(  );
+            onOpen   .emit(sk); 
+            onConnect.emit(sk); 
+        }
 
     return *this; }
 
@@ -125,18 +121,14 @@ public:
             onError.emit(err); return err; 
         }   sk.set_sockopt( obj->agent );
         
-        auto self = type::bind(this); process::add([=](){
+        clb(sk); onSocket.emit( type::bind(this), sk );
+        /*----*/ obj->func(sk);
 
-            clb(sk); self->onSocket.emit( self, sk );
-            /*----*/ self->obj->func(sk);
-
-            if( sk.is_available() ){ 
-                sk.onOpen      .emit(  );
-                self->onOpen   .emit(sk); 
-                self->onConnect.emit(sk); 
-            }
-
-        return -1; });
+        if( sk.is_available() ){ 
+            sk.onOpen.emit(  );
+            onOpen   .emit(sk); 
+            onConnect.emit(sk); 
+        }
 
     return *this; }
 

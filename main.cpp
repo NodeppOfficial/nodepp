@@ -1,28 +1,40 @@
+#define NODEPP_EVENT_SCHEDULER NODEPP_SCHEDULER_IOURING
+
+/*────────────────────────────────────────────────────────────────────────────*/
+
 #include <nodepp/nodepp.h>
-#include <nodepp/json.h>
+#include <nodepp/worker.h>
+#include <nodepp/http.h>
+#include <nodepp/date.h>
+
+/*────────────────────────────────────────────────────────────────────────────*/
 
 using namespace nodepp;
+atomic_t<int> counter;
+
+/*────────────────────────────────────────────────────────────────────────────*/
+
+inline tcp_t start_http_server(){
+return http::server([=]( http_t cli ){
+
+    cli.write_header( 200, header_t({
+        { "content-type", "text/html" }
+    }) );
+
+    cli.write( "[GET]: DONE - hello world!" );
+
+}); }
+
+/*────────────────────────────────────────────────────────────────────────────*/
 
 void onMain(){
+        
+    tcp_t server = start_http_server();
 
-    map_t<string_t,int> map ({
-        { "var1", 10 },
-        { "var2", 20 },
-        { "var3", 30 },
-        { "var4", 40 },
-        { "var5", 50 }
+    server.listen( "0.0.0.0", 8000, [=]( socket_t ){
+        console::log( ">> http://localhost:8000/" );
     });
 
-    queue_t<void*> mem; auto &que = map.raw();
-
-    auto x = que.last(); while( x!=nullptr ){
-         mem.push( (void*) x ); 
-    x = x->prev; }
-
-    auto y = mem.last(); while( y!=nullptr ){
-         que.swap( que.get( os::rand() ), que.as( y->data ) );
-    y = y->prev; }
-
-    console::log( json::stringify( map ) );
-
 }
+
+/*────────────────────────────────────────────────────────────────────────────*/

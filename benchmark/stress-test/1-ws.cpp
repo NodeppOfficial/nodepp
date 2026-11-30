@@ -1,5 +1,3 @@
-#define MAX_BATCH 10
-
 /*────────────────────────────────────────────────────────────────────────────*/
 
 #include <nodepp/nodepp.h>
@@ -84,19 +82,9 @@ void onMain() {
     coBegin /*--*/ ; server();
     process::wait(); coFinish }));
 
-    process::add( coroutine::add( COROUTINE(){
-    coBegin
-
-        while( true ){
-        while( process::size() > MAX_BATCH ){ coDelay(1000); }
-
-            worker::add([=](){ client(); 
-            process::wait(); return -1; });
-
-        coNext; }
-
-    coFinish
-    }));
+    process::add([=](){
+    if( process::size() > NODEPP_MAX_BATCH_SIZE ){ return 1; }
+    client(); return 1; });
 
 }
 

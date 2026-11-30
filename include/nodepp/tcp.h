@@ -89,41 +89,38 @@ public:
         }   
         
         clb(sk); onOpen.emit(sk); 
-        auto self= type::bind ( this ); 
-        auto enb = ptr_t<uint>( 0UL, 0u );
+    
+        auto self= type::bind     ( this ); 
+        auto e   = ptr_t<uchar_64>({0ULL});
 
         process::poll( sk, POLL_STATE::READ | POLL_STATE::EDGE, [=](){
 
-            while( *enb > NODEPP_MAX_BATCH_SIZE ){ return 1; } 
-            auto c = sk._accept();
+            int c=0; switch( e[0]>NODEPP_MAX_BATCH_SIZE ? -2 : (c=sk._accept()) ){
+                case -1: self->onError.emit("Error while accepting TCP");
+                case -2: return 1; break; default: e[0]++; break;
+            }
 
-            if( c==-2 ){ return 1; }
-            if( c==-1 ){ 
-                self->onError.emit("Error while accepting TLS"); 
-            return 1; }
-            
-            auto cli=socket_t(c); *enb += 1;
+            auto cli = socket_t (c);
+            auto time= self->obj->agent.conn_timeout;
             /**/ cli.set_sockopt( self->obj->agent );
-        
-        stream::readable( cli, 0UL ).then([=]( socket_t cli ){
+            
+        stream::readable( cli, time ).then([=]( socket_t cli ){
 
             self->onSocket.emit( self, cli ); 
             self->obj->func(cli);
-
+            
             if( cli.is_available() ){ self->onConnect.emit(cli); }
 
-        }).finally([=](){ *enb -= 1; }); return 1; });
+        }).finally([=](){ e[0]--; }); return 1; });
 
     return *this; }
 
     expected_t<tcp_t,except_t>
     listen( const string_t& host, uint port, NODE_CLB clb=nullptr ) const noexcept {
-    auto addr = dns::lookup( host, obj->agent.socket_family );
-        if( addr.empty() ){ 
-            except_t err = "dns address not found";
-            onError.emit(err); return err;
-        }   return listen( addr[0], port, clb );
-    }
+    auto addr = dns::lookup( host, obj->agent.socket_family ); if( addr.empty() ){ 
+        except_t err = "dns address not found";
+        onError.emit(err); return err;
+    }   return listen( addr[0], port, clb ); }
 
     /*─······································································─*/
 
@@ -141,24 +138,21 @@ public:
         if( sk.socket( addr.address, port )==-1 ){
             except_t err = "Error while creating TCP";
             onError.emit(err); return err; 
-        }   sk.set_sockopt( obj->agent );
-        
-        auto self = type::bind(this); process::add([=](){ int c=0;
+        }   sk.set_sockopt( obj->agent ); int c=0;
 
-            while( (c=sk._connect())==-2 ){ return 1; } if(c==-1){
-                self->onError.emit( "Error while connecting TCP" );
-            return -1; }
+        if( sk.connect()==-1 ) {
+            auto err = except_t( "Error while connecting TCP" );
+            onError.emit( err ); return err;
+        }
 
-            clb(sk); self->onSocket.emit( self, sk );
-            /*----*/ self->obj->func(sk);
+        clb(sk); onSocket.emit( type::bind(this), sk );
+        /*----*/ obj->func(sk);
 
-            if( sk.is_available() ){ 
-                sk.onOpen      .emit(  );
-                self->onOpen   .emit(sk); 
-                self->onConnect.emit(sk); 
-            }
-
-        return -1; }); 
+        if( sk.is_available() ){ 
+            sk.onOpen.emit(  );
+            onOpen   .emit(sk); 
+            onConnect.emit(sk); 
+        }
 
     return *this; }
 

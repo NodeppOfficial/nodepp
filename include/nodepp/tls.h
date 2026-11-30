@@ -97,31 +97,28 @@ public:
             onError.emit(err); return err; 
         }   
         
-        clb(sk); onOpen.emit(sk); 
-        auto self= type::bind ( this ); 
-        auto enb = ptr_t<uint>( 0UL, 0u );
-            
+        clb(sk); onOpen.emit(sk);
+    
+        auto self= type::bind     ( this ); 
+        auto e   = ptr_t<uchar_64>({0ULL});
+
         process::poll( sk, POLL_STATE::READ | POLL_STATE::EDGE, [=](){
 
-            while( *enb > NODEPP_MAX_BATCH_SIZE ){ return 1; }
-            auto c = sk._accept();
-
-            if( c==-2 ){ return 1; }
-            if( c==-1 ){ 
-                self->onError.emit("Error while accepting TLS"); 
-            return 1; }
+            int c=0; switch( e[0]>NODEPP_MAX_BATCH_SIZE ? -2 : (c=sk._accept()) ){
+                case -1: self->onError.emit("Error while accepting TCP");
+                case -2: return 1; break; default: e[0]++; break;
+            }
             
-            auto cli=ssocket_t( self->obj->ctx , c ); *enb += 1;
+            auto cli =ssocket_t ( self->obj->ctx,c );
+            auto time= self->obj->agent.conn_timeout;
             /**/ cli.set_sockopt( self->obj->agent );
             
-        stream::readable( cli, 0UL ).then([=]( ssocket_t cli ){
+        stream::readable( cli, time ).then([=]( ssocket_t cli ){
 
-            self->onSocket.emit( self, cli ); 
-            self->obj->func(cli);
-            
+            self->onSocket.emit(self,cli); self->obj->func(cli);
             if( cli.is_available() ){ self->onConnect.emit(cli); }
 
-        }).finally([=](){ *enb -= 1; }); return 1; });
+        }).finally([=](){ e[0]--; }); return 1; });
         
     return *this; }
 
@@ -157,25 +154,22 @@ public:
             onError.emit(err); return err; 
         }   sk.set_sockopt( obj->agent );
         
-        sk.ssl = new ssl_t( obj->ctx, sk.get_fd() );
-        sk.ssl->set_hostname( addr.hostname );
+        sk.ssl = type::bind ({ ssl_t( obj->ctx, sk.get_fd() ) });
+        sk.ssl->set_hostname( addr.hostname ); int c=0;
 
-        auto self = type::bind(this); process::add([=](){ int c=0;
+        if( sk.connect()==-1 ) {
+            auto err = except_t( "Error while connecting TLS" );
+            onError.emit( err ); return err;
+        }
 
-            while( (c=sk._connect())==-2 ){ return 1; } if(c==-1){
-                self->onError.emit( "Error while connecting TLS" );
-            return -1; }
+        clb(sk); onSocket.emit( type::bind(this), sk );
+        /*----*/ obj->func(sk);
 
-            clb(sk); self->onSocket.emit( self, sk );
-            /*----*/ self->obj->func(sk);
-
-            if( sk.is_available() ){ 
-                sk.onOpen      .emit(  );
-                self->onOpen   .emit(sk); 
-                self->onConnect.emit(sk); 
-            }
-
-        return -1; });
+        if( sk.is_available() ){ 
+            sk.onOpen.emit(  );
+            onOpen   .emit(sk); 
+            onConnect.emit(sk); 
+        }
 
     return *this; }
 
