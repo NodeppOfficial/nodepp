@@ -23,12 +23,11 @@ namespace nodepp { namespace process {
     inline uchar_64 start_sleep_machine(){ 
     uchar_64 out = 0; ULARGE_INTEGER* tmp = (ULARGE_INTEGER*) &out;
 
-        FILETIME ft; GetSystemTimeAsFileTime(&ft);
+        FILETIME ft  ; GetSystemTimeAsFileTime(&ft);
+        tmp->LowPart = ft.dwLowDateTime ;
+        tmp->HighPart= ft.dwHighDateTime;
 
-        tmp->LowPart  = ft.dwLowDateTime ;
-        tmp->HighPart = ft.dwHighDateTime;
-
-    return out / 10; }
+    return out / 10000; }
 
     inline uchar_64& get_time_interval(){
     thread_local static uchar_64 interval=0; return interval; }
@@ -40,7 +39,7 @@ namespace nodepp { namespace process {
 
         if( borrow > interval ){
 
-            stamp += interval + ( (uchar_64)-1 ) - borrow;
+            stamp += interval + uchar_64(-1) - borrow;
             borrow = interval ;
 
         } else {
@@ -52,11 +51,11 @@ namespace nodepp { namespace process {
         
     return stamp; }
 
-    inline uchar_64  micros(){ return get_time_interval(); }
+    inline uchar_64  micros(){ return get_time_interval() * 1000; }
 
-    inline uchar_64  millis(){ return get_time_interval() / 1000; }
+    inline uchar_64  millis(){ return get_time_interval() ; }
 
-    inline uchar_64 seconds(){ return get_time_interval() / 1000000; }
+    inline uchar_64 seconds(){ return get_time_interval() / 1000; }
 
 }}
 

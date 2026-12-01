@@ -73,48 +73,6 @@ public:
 
     template< class... T > 
     https_t( T... args ) noexcept : ssocket_t( args... ), http( 0UL ) {}
-
-    /*─······································································─*/
-
-    int read_header() noexcept { if( is_closed() ){ return -1; } 
-        
-        thread_local static ptr_t<regex_t> reg({
-            regex_t( "[^ \r]+" ),
-            regex_t( "^[^?#]+" ),
-            regex_t( "?[^#]+"  )
-        });
-        
-        uchar_64 _time_=0, _state_=0; int c=0;
-        
-    while( (c=([&](){ coBegin
-
-        set_recv_mode( nullptr ); if( is_server() ) { set_send_mode( nullptr ); }
-    
-        if( !is_available() ) /*--------------*/ { coEnd; } coWait( http->line( this )==1 ); 
-        if( http->line.state <= 0 ) /*--------*/ { coEnd; }
-        if( http->line.data.find("HTTP").null() ){ coEnd; }
-
-        do{ auto base=reg[0].match_all( http->line.data );
-        if( base.size() < 3 ){ return -1; }
-        if( !string::is_digit(base[1][0]) ){
-
-            version= base[2]; method =base[0]; 
-            search = reg [2].match( base[1] );
-            path   = reg [1].match( base[1] );
-
-        } else { version = base[0]; status = string::to_uint( base[1] ); }
-        } while(0); 
-
-        do{ coWait( http->line( this )==1 ); if( http->line.state>0 ) { 
-            auto x= http->line.data; auto y = x.find( ": " ); 
-        if( y.null() ){ break; }
-            headers[ x.slice( 0, y[0] ).to_capital_case() ] = x.slice( y[1], -1 );
-        } else { break; } } while(true);
-
-        http->read.borrow = type::move( get_borrow( ) ); 
-        set_recv_mode( headers ); /*-----*/ coStay(0);
-
-    coFinish })())==1 ){ /*unused*/ } return c; }
     
     /*─······································································─*/
 
@@ -160,6 +118,67 @@ public:
         return -1; });
 
     }); }
+
+    /*─······································································─*/
+
+    int read_header() noexcept {
+        
+        thread_local static ptr_t<regex_t> reg ({
+            regex_t( "[^ \r]+" ),
+            regex_t( "^[^?#]+" ),
+            regex_t( "?[^#]+"  )
+        }); 
+        
+        uchar_64 _time_=0, _state_=0; int c=0;
+        
+    while( (c=([&](){ coBegin
+
+        set_recv_mode( nullptr ); if( is_server() ) { 
+        set_send_mode( nullptr ); }
+    
+        if( !is_available() ) /*--------------*/ { coEnd; } coWait( http->line(this)==1 ); 
+        if( http->line.state<=0 ) /*----------*/ { coEnd; }
+        if( http->line.data.find("HTTP").null() ){ coEnd; }
+
+        do{ auto base = reg[0].search_all( http->line.data );
+        if( base.size()<3 ){ coEnd; }
+
+            auto a = http->line.data.slice_view( base[0][0], base[0][1] );
+            auto b = http->line.data.slice_view( base[1][0], base[1][1] );
+            auto c = http->line.data.slice_view( base[2][0], base[2][1] );
+
+        if( !string::is_digit(b[0]) ){
+
+            version= c ; method = a ; 
+            search = reg[2].match(b);
+            path   = reg[1].match(b);
+
+        } else { 
+            
+            version = a; status  = string::to_uint(b); 
+        
+        }} while(0); 
+
+        for(;;){ coWait( http->line( this )==1 ); 
+        if ( http->line.state >0 ) {
+
+            auto x = http->line.data; 
+            auto y = x.find( ": " ); if( y.null() ){ break; }
+            auto a = x.slice_view( 0, y[0] ).to_capital_case();
+            auto b = x.slice_view( y[1],-1 );
+
+            headers[a] = b;
+
+        } else { break; }}
+
+        http->read.borrow = type::move( get_borrow() ); 
+        set_recv_mode( headers ); coStay(0);
+
+    coFinish })())==1 ){
+        
+        if( is_waiting() ){ process::next(); }
+
+    } return c==0 ? 1 : -1; }
     
     /*─······································································─*/
 
@@ -237,7 +256,7 @@ public:
 namespace nodepp { namespace https {
 
     inline tls_t server( function_t<void,https_t> cb, ssl_t* ssl=nullptr, agent_t* opt=nullptr ){
-    return tls_t([=]( https_t cli ){ if( cli.read_header()==0 ){ cb(cli); } }, ssl, opt ); }
+    return tls_t([=]( https_t cli ){ if( cli.read_header()==1 ){ cb(cli); } }, ssl, opt ); }
 
     /*─······································································─*/
 
@@ -261,7 +280,7 @@ namespace nodepp { namespace https {
 
         stream::readable( cli, 0UL ).then([=]( https_t cli ){
                 
-            if( cli.read_header()!=0 ){ 
+            if( cli.read_header()==-1 ){ 
                 rej(except_t("Could not connect to server"));
             }   res(cli);
 

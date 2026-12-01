@@ -720,7 +720,7 @@ namespace nodepp { namespace generator { namespace ws {
     template< class T > int server( T& cli ) { do {
         auto data = cli.read(); cli.set_borrow( data );
         
-        if( cli.read_header()!=0 ) /**/ { break; }
+        if( cli.read_header()==-1 )/*-*/{ break; }
         if( bind(cli)>0 ){ cli.stop(); return 1; }
         cli.set_borrow( data );
 
@@ -741,7 +741,7 @@ namespace nodepp { namespace generator { namespace ws {
 
         cli.write_header( "GET", url::path(url), "HTTP/1.1", header );
 
-        if( cli.read_header() != 0 ){
+        if( cli.read_header()==-1 ){
             cli.onError.emit("Can't connect to WS Server");
             cli.close(); break;
         }

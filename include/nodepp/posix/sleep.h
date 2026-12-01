@@ -24,7 +24,7 @@ namespace nodepp { namespace process {
     inline uchar_64 start_sleep_machine(){
     struct timeval out={0};
            gettimeofday( &out, NULL );
-    return out.tv_sec * 1000000 + out.tv_usec; }
+    return out.tv_sec * 1000 + out.tv_usec / 1000; }
 
     inline uchar_64& get_time_interval(){
     thread_local static uchar_64 interval=0; return interval; }
@@ -36,7 +36,7 @@ namespace nodepp { namespace process {
 
         if( borrow > interval ){
 
-            stamp += interval + ( (uchar_64)-1 ) - borrow;
+            stamp += interval + uchar_64(-1) - borrow;
             borrow = interval ;
 
         } else {
@@ -48,11 +48,11 @@ namespace nodepp { namespace process {
         
     return stamp; }
 
-    inline uchar_64  micros(){ return get_time_interval(); }
+    inline uchar_64  micros(){ return get_time_interval() * 1000; }
 
-    inline uchar_64  millis(){ return get_time_interval() / 1000; }
+    inline uchar_64  millis(){ return get_time_interval() ; }
 
-    inline uchar_64 seconds(){ return get_time_interval() / 1000000; }
+    inline uchar_64 seconds(){ return get_time_interval() / 1000; }
 
 }}
 

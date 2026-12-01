@@ -31,10 +31,11 @@ void onMain(){
         
     tcp_t server = start_http_server();
 
-    server.listen( "0.0.0.0", 8000, [=]( socket_t ){
-        console::log( ">> http://localhost:8000/" );
+    server.listen( "[::0]", 8000, [=]( socket_t ){
+        console::log( ">> server started" );
     });
 
 }
 
 /*────────────────────────────────────────────────────────────────────────────*/
+// BUGFIXED
