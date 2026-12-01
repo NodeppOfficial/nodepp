@@ -1,5 +1,3 @@
-#define NODEPP_EVENT_SCHEDULER NODEPP_SCHEDULER_EPOLL
-
 #include <nodepp/nodepp.h>
 
 /*────────────────────────────────────────────────────────────────────────────*/
