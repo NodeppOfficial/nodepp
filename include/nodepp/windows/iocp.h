@@ -30,7 +30,6 @@ protected:
     /*─······································································─*/
 
     enum FLAG : uchar {
-         IOCP_FLAG_KILL = 0b10000000,
          IOCP_FLAG_NULL = 0b00000000,
          IOCP_FLAG_FREE = 0b00000001,
          IOCP_FLAG_USED = 0b00000010,
@@ -82,7 +81,6 @@ protected:
         auto &c   = mem.c ;
         auto &fd  = mem.fd;
         
-        if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
         if( mem.mode == FLAG::IOCP_FLAG_FREE ){ return -1; }
         if( !is_blocked ( fd, ov, c ) ){
             mem.mode = FLAG::IOCP_FLAG_FREE; return int(c);
@@ -164,9 +162,6 @@ public:
         CancelIoEx( fd,&mem->data.data[0].ov );
         CancelIoEx( fd,&mem->data.data[1].ov );  
 
-        mem->data.data[0].mode = FLAG::IOCP_FLAG_KILL;
-        mem->data.data[1].mode = FLAG::IOCP_FLAG_KILL;
-        
     obj->que.erase( mem ); return 1; }
 
     int remove( uchar_64 pd ) const noexcept {
@@ -201,7 +196,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, DWORD( NODEPP_CHUNK_SIZE ) );
         
-    if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::IOCP_FLAG_FREE ){
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
@@ -232,7 +226,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, DWORD( NODEPP_CHUNK_SIZE ) );
         
-    if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::IOCP_FLAG_FREE ){
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
@@ -266,7 +259,6 @@ public:
         auto raw  = obj->que.as ( io );
         auto &mem = raw->data.data  [ flag ];
         
-    if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::IOCP_FLAG_FREE ){
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
@@ -311,7 +303,6 @@ public:
         auto raw  = obj->que.as ( io );
         auto &mem = raw->data.data  [ flag ];
         
-    if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::IOCP_FLAG_FREE ){
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
@@ -359,7 +350,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, DWORD( NODEPP_CHUNK_SIZE ) );
         
-    if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::IOCP_FLAG_FREE ){
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
@@ -389,7 +379,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, DWORD( NODEPP_CHUNK_SIZE ) );
         
-    if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::IOCP_FLAG_FREE ){
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
@@ -421,7 +410,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, DWORD( NODEPP_CHUNK_SIZE ) );
         
-    if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::IOCP_FLAG_FREE ){
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
@@ -454,7 +442,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, DWORD( NODEPP_CHUNK_SIZE ) );
         
-    if( mem.mode == FLAG::IOCP_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::IOCP_FLAG_FREE ){
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 

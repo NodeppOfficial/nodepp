@@ -31,6 +31,11 @@
 
 /*────────────────────────────────────────────────────────────────────────────*/
 
+#define NODEPP_URING_ATOMIC_ACQUIRE() __atomic_thread_fence( __ATOMIC_ACQUIRE )
+#define NODEPP_URING_ATOMIC_RELEASE() __atomic_thread_fence( __ATOMIC_RELEASE )
+
+/*────────────────────────────────────────────────────────────────────────────*/
+
 namespace nodepp { class uring_t {
 protected:
 
@@ -48,7 +53,6 @@ protected:
     /*─······································································─*/
 
     enum FLAG : uchar {
-         URING_FLAG_KILL = 0b10000000,
          URING_FLAG_NULL = 0b00000000,
          URING_FLAG_FREE = 0b00000001,
          URING_FLAG_USED = 0b00000010,
@@ -81,6 +85,7 @@ protected:
         void  *sq_ptr,*cq_ptr; 
         int    ed =-1, fd =-1;
         
+        queue_t<void*> remove;
         queue_t<void*> borrow;
         queue_t<DENO > que   ;
         queue_t<DONE > sque  ;
@@ -106,11 +111,10 @@ protected:
         auto c    = mem.cqe.res;
         auto err  = c>0? 0 : -c;
 
-        if( mem.mode==FLAG::URING_FLAG_KILL ){ return -1; }
         if( mem.mode==FLAG::URING_FLAG_FREE ){ return -1; }
         if( mem.mode==FLAG::URING_FLAG_DONE ){
             mem.mode =FLAG::URING_FLAG_FREE ;
-            return is_blocked( &c, err )?-2:c; 
+            return is_blocked( &c, err )? -2: c; 
         }
 
     return -2; }
@@ -147,32 +151,47 @@ protected:
 
 protected:
 
+    int  io_remove() const noexcept { 
+    do { 
+    if ( obj->remove.empty() ){ return -1; }
+
+        auto flag= FLAG::URING_FLAG_FREE | FLAG::URING_FLAG_DONE;
+        auto mem = obj->que.as( obj->remove.first()->data );
+
+        if( mem == nullptr ){ break; }
+
+        if(( mem->data.data[0].mode & flag )==0){ return -1; }
+        if(( mem->data.data[1].mode & flag )==0){ return -1; }
+
+        obj->que.erase( mem );
+
+    } while(0); obj->remove.shift(); return 1; }
+
+    /*─······································································─*/
+
     int  io_submit() const noexcept {
     uint tail = NODEPP_URING_ATOMIC_LOAD( obj->sq_tail ); 
     uint mask = NODEPP_URING_ATOMIC_LOAD( obj->sq_mask ); 
     uint head = NODEPP_URING_ATOMIC_LOAD( obj->sq_head );
 
-        if( obj->sque.empty() ) /*---*/ { return -1; }
+        if( obj->sque.empty() ) /*--*/ { return -1; }
 
-        uint available = obj->entries - (tail - head);
-        int  z=0; auto x=obj->sque.first();
+        int available = obj->entries - (tail - head);
+        int z=0; auto x=obj->sque.first();
 
-        while( x != nullptr && z < int(available) ) {
+        while( z< available ){
+        if   ( x == nullptr ){ break; }
 
-            auto y = x->next;
+            uint index = tail & mask; auto y = x->next; 
+            obj->sqes    [index] = x->data.sqe; tail++;
+            obj->sq_array[index] = index; x=y ; z++; 
 
-            if( x->data.mode == FLAG::URING_FLAG_KILL ) {
-                obj->sque.erase(x); x=y; continue;
-            }
-
-            uint index = tail & mask; tail++; z++; 
-            obj->sqes[index] = x->data.sqe; x = y;
-
-        NODEPP_URING_ATOMIC_SAVE( obj->sq_tail  , tail );
-        NODEPP_URING_ATOMIC_SAVE( obj->sq_array + index, index ); }
+        }
 
     if( z>0 ){ 
 
+        NODEPP_URING_ATOMIC_RELEASE();
+        NODEPP_URING_ATOMIC_SAVE( obj->sq_tail  , tail );
         int x=syscall( __NR_io_uring_enter, obj->fd, z, 0, 0, NULL ); 
 
     if( x>0 ){ obj->sque.splice( 0, x ); return x; }} return 0; }
@@ -186,11 +205,10 @@ protected:
     
         if( head==tail ) { return -1; } while( head!=tail ){
         
-            uint  index = head & mask;
-            IOcqe  *cqe = &obj->cqes[index];
+            uint index=head & mask; auto cqe=obj->cqes[index];
 
-            uchar_64 pt = cqe->user_data &  0x0000FFFFFFFFFFFF;
-            uchar_64 md = cqe->user_data >> 48;
+            uchar_64 pt = cqe.user_data &  0x0000FFFFFFFFFFFF;
+            uchar_64 md = cqe.user_data >> 48;
 
             auto y = obj->que.as( (void*) pt );
             if ( y != nullptr ) {
@@ -198,19 +216,20 @@ protected:
                 auto &mode = y->data.data[md].mode;
                 auto &mqe  = y->data.data[md].cqe ;
 
-            if( mode == FLAG::URING_FLAG_KILL ){
-                obj->que.erase( y );   
-            } else {
-
                 obj->borrow.push( y->data.addr );
                 mode = FLAG::URING_FLAG_DONE;
-                mqe  = *cqe; z++;
+                mqe  = cqe; z++;
             
-            }}
+            }
         
         head++; }
+    
+    if( z>0 ){
+        
+        NODEPP_URING_ATOMIC_RELEASE();
+        NODEPP_URING_ATOMIC_SAVE( obj->cq_head, head );
 
-    NODEPP_URING_ATOMIC_SAVE( obj->cq_head, head ); return z; }
+    } return z; }
 
 public: 
 
@@ -230,7 +249,9 @@ public:
         obj->sq_ring_size = p.sq_off.array + p.sq_entries * sizeof(uint);
         obj->sq_ptr = mmap(NULL, obj->sq_ring_size, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_POPULATE, obj->fd, IORING_OFF_SQ_RING);
         
-        obj->cq_ring_size = p.cq_off.cqes + p.cq_entries * sizeof(IOcqe);
+        size_t cqe_size = sizeof(IOcqe); if( p.flags & IORING_SETUP_CQE32 ){ cqe_size *= 2; }
+
+        obj->cq_ring_size = p.cq_off.cqes + p.cq_entries * cqe_size;
         obj->cq_ptr = mmap(NULL, obj->cq_ring_size, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_POPULATE, obj->fd, IORING_OFF_CQ_RING);
 
         obj->sqes = (IOsqe*)mmap(NULL, p.sq_entries * sizeof(IOsqe), PROT_READ|PROT_WRITE, MAP_SHARED|MAP_POPULATE, obj->fd, IORING_OFF_SQES);
@@ -279,17 +300,8 @@ public:
     int free( uchar_64 pd ) const noexcept {
         auto mem = obj->que.as( (void*) pd );
     if( mem == nullptr ){ return -1; }
-
-        auto mode = mem->data.data[0].mode & 
-                    mem->data.data[1].mode ;
-
-        if(( FLAG::URING_FLAG_USED& mode )==0)
-          { obj->que.erase( mem ); return 1; } 
-
-        mem->data.data[0].mode = FLAG::URING_FLAG_KILL;
-        mem->data.data[1].mode = FLAG::URING_FLAG_KILL;
-
-    return -2; }
+        obj->remove.push( mem );
+    return 1; }
 
     int remove( uchar_64 pd ) const noexcept {
         auto mem = obj->que.as( (void*) pd );
@@ -303,8 +315,8 @@ public:
         if( !obj->borrow.empty() ){ return io_queue(); }
         io_submit(); uchar_64 value; ::poll( &obj->pqes, 1, ms );
         if( ::read( obj->ed, &value, sizeof(uchar_64)) )
-          { /*unused*/ } 
-        io_consume(); return io_queue();
+          { io_consume(); } 
+        io_remove(); return io_queue();
     }
 
     /*─······································································─*/
@@ -318,7 +330,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, size_t(NODEPP_CHUNK_SIZE) );
         
-    if( mem.mode == FLAG::URING_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::URING_FLAG_FREE ){
         int c = ::write( fd->get_fd(), buf, size );
     if( !is_blocked( &c, errno ) ){ return c; }
@@ -349,7 +360,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, size_t(NODEPP_CHUNK_SIZE) );
         
-    if( mem.mode == FLAG::URING_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::URING_FLAG_FREE ){
         int c = ::read( fd->get_fd(), buf, len );
     if( !is_blocked( &c, errno ) ){ return c; }
@@ -384,7 +394,6 @@ public:
         auto  raw = obj->que.as ( io );
         auto &mem = raw->data.data  [ flag ];
         
-    if( mem.mode == FLAG::URING_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::URING_FLAG_FREE ){
         int c = ::connect( fd->get_fd(), buf, len );
     if( !is_blocked( &c, errno ) ){ return c; }
@@ -410,7 +419,6 @@ public:
         auto  raw = obj->que.as ( io );
         auto &mem = raw->data.data  [ flag ];
 
-    if( mem.mode == FLAG::URING_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::URING_FLAG_FREE ){
         int c = ::accept( fd->get_fd(), buf, len );
     if( !is_blocked( &c, errno ) ){ return c; }
@@ -439,7 +447,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, size_t(NODEPP_CHUNK_SIZE) );
         
-    if( mem.mode == FLAG::URING_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::URING_FLAG_FREE ){
         int c = ::send( fd->get_fd(), buf, size, flags );
     if( !is_blocked( &c, errno ) ){ return c; }
@@ -469,7 +476,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, size_t(NODEPP_CHUNK_SIZE) );
         
-    if( mem.mode == FLAG::URING_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::URING_FLAG_FREE ){
         int c = ::sendto( fd->get_fd(), buf, size, flags, addr, addrlen );
     if( !is_blocked( &c, errno ) ){ return c; }
@@ -513,7 +519,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, size_t(NODEPP_CHUNK_SIZE) );
     
-    if( mem.mode == FLAG::URING_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::URING_FLAG_FREE ){
         int c = ::recv( fd->get_fd(), buf, size, flags );
     if( !is_blocked( &c, errno ) ){ return c; }
@@ -547,7 +552,6 @@ public:
         auto &mem = raw->data.data  [ flag ];
         auto size = min( len, size_t(NODEPP_CHUNK_SIZE) );
 
-    if( mem.mode == FLAG::URING_FLAG_KILL ){ return -1; }
     if( mem.mode == FLAG::URING_FLAG_FREE ){
         int c   = ::recvfrom( fd->get_fd(), buf, size, flags, addr, addrlen );
     if( !is_blocked( &c, errno ) ){ return c; }
@@ -593,9 +597,14 @@ thread_local static uring_t out; return out; }}
 /*────────────────────────────────────────────────────────────────────────────*/
 
 #undef NODEPP_INVALID_FILE
+
 #undef NODEPP_URING_ATOMIC_LOAD
 #undef NODEPP_URING_ATOMIC_SAVE
 #undef NODEPP_URING_ATOMIC_ADD_
+
+#undef NODEPP_URING_ATOMIC_ACQUIRE
+#undef NODEPP_URING_ATOMIC_RELEASE
+
 #endif
 
 /*────────────────────────────────────────────────────────────────────────────*/

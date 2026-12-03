@@ -9,6 +9,7 @@
 /*────────────────────────────────────────────────────────────────────────────*/
 
 using namespace nodepp;
+atomic_t<int> counter;
 
 /*────────────────────────────────────────────────────────────────────────────*/
 
@@ -59,7 +60,7 @@ void server_edge(){
             stream::pipe( cli ); timer::add([=](){
                 auto msg = regex::format( "hello world! from server ${0}", process::now() );
                 return cli.write( msg ) <= 0 ? -1 : 1 ;
-            }, 1 );
+            }, 10 );
 
             console::log( "client connected to server [EDGE]" );
 
@@ -85,6 +86,8 @@ void server_prxy(){
     .then([=]( tcp_t listener ){
 
         listener.onConnect([=]( socket_t cli ){
+            
+            console::log( "connected [PROXY]", cli.get_fd() );
 
             client_connector( "localhost", 8000 )
 
@@ -111,20 +114,22 @@ void server_prxy(){
 
 void client_user(){ 
 
-    console::log( "CLIENT[2]" );
+    console::log( "CLIENT[2]" ); counter.add(1);
 
     client_connector( "localhost", 8001 )
 
     .then([=]( socket_t cli ){
         
-        console::log( "client connected to server" );
+        console::log( "connected [CLIENT]", cli.get_fd() );
 
-        cli.onData([=]( string_t data ){ console::log( ">>", data ); });
+        cli.set_timeout(10000);
+        cli.onClose([=](){ counter.sub(1); });
+        cli.onData ([=]( string_t data ){ console::log( ">>", data ); });
 
         stream::pipe( cli ); timer::add([=](){
-            auto msg = regex::format( "hello world! from client ${0}", process::now() );
+            auto msg = regex::format( "hello world! from client ${0}", counter.get() );
             return cli.write( msg ) <= 0 ? -1 : 1 ;
-        }, 1 );
+        }, 10 );
 
     })
 
@@ -144,7 +149,14 @@ void onMain() {
 
     process::yield();
 
-    worker::add([=](){ client_user(); process::wait(); return -1; });
+    process::add( coroutine::add( COROUTINE(){
+    coBegin coDelay(1000);
+
+        if( counter.get() > 10 ){ coGoto(0); }
+        client_user();
+
+    coAgain
+    }));
 
 }
 

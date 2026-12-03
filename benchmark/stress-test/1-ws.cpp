@@ -83,7 +83,7 @@ void onMain() {
     process::wait(); coFinish }));
 
     process::add([=](){
-    if( process::size() > NODEPP_MAX_BATCH_SIZE ){ return 1; }
+    if( process::size() > 10 ){ return 1; }
     client(); return 1; });
 
 }

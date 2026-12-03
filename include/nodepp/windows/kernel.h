@@ -70,7 +70,7 @@ protected:
     return out; }
 
     uchar_32 get_timeout( bool reset=false ) const noexcept {
-        if( reset ){ obj->timeout = (uchar_32)-1; }
+        if( reset ){ obj->timeout = uchar_32(-1); }
     return obj->timeout==0 ? 1 : obj->timeout; }
     
     /*─······································································─*/
@@ -274,7 +274,7 @@ protected:
     return out; }
 
     uchar_32 get_timeout( bool reset=false ) const noexcept {
-        if( reset ){ obj->timeout = (uchar_32)-1; }
+        if( reset ){ obj->timeout = uchar_32(-1); }
     return obj->timeout==0 ? 1 : obj->timeout; }
 
     uchar_32 get_delay_ms() const noexcept { return get_timeout(); }

@@ -89,7 +89,7 @@ void onMain(){
     process::wait(); return -1; }); 
 
     process::add([=](){
-    if( counter.get() < NODEPP_MAX_BATCH_SIZE ){ return 1; }
+    if( counter.get() < 10 ){ return 1; }
     start_http_client(); return 1; });
 
 }

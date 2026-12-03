@@ -19,7 +19,7 @@ void onMain(){
     coBegin
 
         while( true ){ 
-        while( process::size() > NODEPP_MAX_BATCH_SIZE ){ coDelay(1000); }
+        while( process::size() > 10 ){ coDelay(1000); }
         do {
         
             promise_t<int,except_t> prs ([=](

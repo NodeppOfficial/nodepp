@@ -35,7 +35,7 @@ void onMain(){
     coBegin
 
         while( true ){ 
-        while( process::size() > NODEPP_MAX_BATCH_SIZE ){ coDelay(100); }
+        while( process::size() > 10 ){ coDelay(100); }
 
             worker::add([=](){
                 console::log( "--->", process::size() );
