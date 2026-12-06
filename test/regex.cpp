@@ -48,6 +48,13 @@ namespace TEST { namespace REGEX {
             } while(0); TEST_FAIL();
         });
 
+        TEST_ADD( test, "TEST 5 | regex '|' test", [](){
+            do {
+            if ( 'h' != regex::match( "hello world!", "||||||.", true )[0] ){ break; }
+                        TEST_DONE();
+            } while(0); TEST_FAIL();
+        });
+
         test.onClose.once([=](){
             console::log("\nRESULT | total:", *totl, "| passed:", *done, "| error:", *err, "| skipped:", *skp );
         });
