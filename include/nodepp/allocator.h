@@ -14,6 +14,10 @@
 
 /*────────────────────────────────────────────────────────────────────────────*/
 
+#if NODEPP_ALLOW_ALLOCATOR==1
+
+/*────────────────────────────────────────────────────────────────────────────*/
+
 namespace nodepp { template< ulong HEAP_SIZE=NODEPP_HEAP_SIZE > class allocator_t {
 private:
 
@@ -110,12 +114,10 @@ protected:
     } else {
 
         NODE* x=obj; if( x == nullptr ){ break; }
-    //  if( x->head.size < sx ){ _nxt_mem_ (x); }
         if( x->head.size < sx ){
         if( x->head.size !=sy ){ break; }}
 
         u_8 * mem  = x->head.offs;
-
         x->head.offs = mem + sy  ;
         x->head.size = x->head.size - sy;
 
@@ -151,8 +153,8 @@ protected:
 
         if( body->mode == FLAG::ALLOC_FLAG_SOLO ){
             body->mode =  FLAG::ALLOC_FLAG_FREE ; 
-            ::free( mem ); return 1;
-        }   ::free( raw ); return 0; 
+            ::free (mem); return 1;
+        }   /*---------*/ return 0; 
 
     } while(0); return -1; }
 
@@ -165,7 +167,7 @@ protected:
         u_8 * mem = addr->bffr ; while( mem<end ){
 
         BODY* bd1 = (BODY*)mem ;
-        u_8 * nxt = mem + bd1->size + sizeof(BODY);
+        u_8 * nxt = mem + bd1->size+ sizeof(BODY);
 
         if( bd1->mode == FLAG::ALLOC_FLAG_NULL ){ return 0; }
         if( bd1->mode == FLAG::ALLOC_FLAG_FREE ){
@@ -174,7 +176,7 @@ protected:
             BODY* bd2 = (BODY*) prv;
 
         if( bd2->mode == FLAG::ALLOC_FLAG_FREE ){
-            bd2->size += bd1->size + sizeof(BODY);
+            bd2->size += bd1->size+ sizeof(BODY);
         } else { prv=mem; }
         } else { prv=mem; }
 
@@ -199,8 +201,8 @@ protected:
 
         while ( b-->0 ){ auto x=act; act = act->next; 
         switch( _nxt_mem_(x) ){ 
-            case 1: _del_page_(x); break; 
             case 2: _mov_page_(x); break; 
+            case 1: _del_page_(x); break; 
             case 0: /*--unused--*/ break;
         } if( !act ){ break; }}
          
@@ -213,62 +215,62 @@ public:
 
     /*─······································································─*/
 
-    void* calloc( u_64 num, u_64 size ) noexcept {
+    void* realloc( void* ptr, u_32 size ) noexcept {
+        if( size== 0 ) /**/ { free(ptr); return nullptr; }
+        if( ptr == nullptr ){ return malloc(size); }
+    void* mem=malloc(size); memmove ( mem,ptr,size ); free(ptr); return mem; }
+
+    void* calloc( u_64 num, u_32 size ) noexcept {
     void* mem = malloc( num * size );
           memset( mem, 0x00, num * size );
           return  mem;
     }
 
-    void* realloc( void* ptr, u_64 size ) noexcept {
-        if( size== 0 ) /**/ { free(ptr); return nullptr; }
-        if( ptr == nullptr ){ return malloc(size); }
-    void* mem = malloc(size); memmove (mem,ptr,size);
-        free(ptr); return mem;
-    }
-
     /*─······································································─*/
 
-    void* malloc( u_64 size ) noexcept { return _new_mem_ ( size ); }
+    void* malloc( u_32 size ) noexcept { return _new_mem_ ( size ); }
     int   free  ( void* ptr ) noexcept { return _del_mem_ ( ptr  ); }
     int   next  ( /*-----*/ ) noexcept { return _next_    ( /**/ ); }
 
 };}
 
+namespace nodepp {
+inline allocator_t<NODEPP_HEAP_SIZE>& NODEPP_ALLOC() /*---------*/ {
+thread_local static allocator_t<NODEPP_HEAP_SIZE> out; return out; }}
+
 /*────────────────────────────────────────────────────────────────────────────*/
 
-#if NODEPP_ALLOW_ALLOCATOR==0
+#else
 
-struct allocator_fallback_t {
+/*────────────────────────────────────────────────────────────────────────────*/
 
-    void* calloc( uint64_t num, uint64_t size ) noexcept {
-    void* mem = malloc( num * size );
-          memset( mem, 0x00, num * size );
-          return mem;
-    }
+struct allocator_t {
 
-    void* realloc( void* ptr, uint64_t size ) noexcept {
+    void* realloc( void* ptr, uint32_t size ) noexcept {
         if( size== 0 ) /**/ { free(ptr); return nullptr; }
         if( ptr == nullptr ){ return malloc(size); }
         return ::realloc( ptr, size );
     }
 
+    void* calloc( uint64_t num, uint32_t size ) noexcept {
+    void* mem = malloc( num * size );
+          memset( mem, 0x00, num * size );
+          return mem;
+    }
+
     /*─······································································─*/
 
-    void* malloc( uint64_t size ) noexcept { return (void*)  ::malloc(size); }
+    void* malloc( uint32_t size ) noexcept { return (void*)  ::malloc(size); }
     int   free  ( void* ptr )     noexcept { ::free ( ptr ); return 1; }
-    int   next  ( /*-----*/ )     noexcept { /*-----------*/ return 1; }
+    int   next  ( /*-----*/ )     noexcept { /*--unused---*/ return 1; }
 
 };
 
 namespace nodepp {
-inline allocator_fallback_t& NODEPP_ALLOC() /*---------*/ {
-thread_local static allocator_fallback_t out; return out; }}
+inline allocator_t& NODEPP_ALLOC() /*---------*/ {
+thread_local static allocator_t out; return out; }}
 
-#else
-
-namespace nodepp {
-inline allocator_t<NODEPP_HEAP_SIZE>& NODEPP_ALLOC() /*---------*/ {
-thread_local static allocator_t<NODEPP_HEAP_SIZE> out; return out; }}
+/*────────────────────────────────────────────────────────────────────────────*/
 
 #endif
 
