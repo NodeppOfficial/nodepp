@@ -136,7 +136,8 @@ public:
         set_recv_mode( nullptr ); if( is_server() ) { 
         set_send_mode( nullptr ); }
     
-        if( !is_available() ) /*--------------*/ { coEnd; } coWait( http->line(this)==1 ); 
+        if( !is_available() ) /*--------------*/ { coEnd; } 
+        if( http->line(this)==1 ) /*----------*/ { coEnd; } 
         if( http->line.state<=0 ) /*----------*/ { coEnd; }
         if( http->line.data.find("HTTP").null() ){ coEnd; }
 
@@ -159,8 +160,9 @@ public:
         
         }} while(0); 
 
-        for(;;){ coWait( http->line( this )==1 ); 
-        if ( http->line.state >0 ) {
+        for(;;){ 
+        if ( http->line( this )==1 ){ coEnd; } 
+        if ( http->line.state > 0  ){
 
             auto x = http->line.data; 
             auto y = x.find( ": " ); if( y.null() ){ break; }

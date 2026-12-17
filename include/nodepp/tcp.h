@@ -104,9 +104,7 @@ public:
             
         stream::readable( cli, time ).then([=]( socket_t cli ){
 
-            self->onSocket.emit( self, cli ); 
-            self->obj->func(cli);
-            
+            self->onSocket.emit( self,cli ); self->obj->func(cli);
             if( cli.is_available() ){ self->onConnect.emit(cli); }
 
         }).finally([=](){ e[0]--; }); return 1; });
