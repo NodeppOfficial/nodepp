@@ -29,29 +29,33 @@ private:
 
 protected:
 
-    ulong get_next_sec( ulong _pos, const string_t& str ) const noexcept {
-        uchar k=0; while( _pos < str.size() && k < 0x7F ){
-        switch( str[_pos] ){
-            case ':': k += 6; break; case ',': k -= 6; break;
-            case '{': _pos =get_next_key( _pos, str ); break;
-            case '[': _pos =get_next_key( _pos, str ); break;
-            case '"': _pos =get_next_key( _pos, str ); break;
-            case '\\':_pos =get_next_key( _pos, str ); break;
+    ulong get_next_sec( const string_t& str, ulong _pos ) const noexcept {
+    uchar k=0; 
+        
+        while( _pos < str.size() && k < 0x7F ){ switch( str[_pos] ){
+            case ':': k += 1; break; case ',': k -= 1; break;
+            case '{': _pos =get_next_key( str, _pos ); break;
+            case '[': _pos =get_next_key( str, _pos ); break;
+            case '"': _pos =get_next_key( str, _pos ); break;
+            case '\\':_pos =get_next_key( str, _pos ); break;
             case '}':    k =0; break;  case ']': k =0; break;
-        }   if( k == 0 ){ break; } 
-    ++_pos; } return _pos; }
+        } if( k==0 ){ break; } ++_pos; } 
+    
+    return k==0 ? _pos : ulong(-1); }
 
-    ulong get_next_key( ulong _pos, const string_t& str ) const noexcept {
-        bool x=1; uchar k=0; while( _pos < str.size() && k < 0x7F ){
-        switch( str[_pos] ){
+    ulong get_next_key( const string_t& str, ulong _pos ) const noexcept {
+    uchar k=0; int x=1;
+        
+        while( _pos < str.size() && k < 0x7F ){ switch( str[_pos] ){
             case '[': k += 1; break; case ']': k -= 1; break;
             case '{': k += 3; break; case '}': k -= 3; break;
-            case '\\':++_pos; break; case '"':
-                if( x ){ k+=5; x=!x; }
-                else   { k-=5; x=!x; }
-            break;
-        } if( k == 0 ){ break; } ++_pos; }
-    return _pos; }
+            case '\\':++_pos; break; case '"': do { switch(x){
+                case  1 : k+=5; x=0; break;
+                case  0 : k-=5; x=1; break;
+            } } while(0); break;
+        } if( k==0 ){ break; } ++_pos; }
+
+    return k==0 ? _pos : ulong(-1); }
 
     object_t get_data( const string_t& data ) const noexcept {
 
@@ -59,20 +63,20 @@ protected:
                regex_t( "[a-z]"   ),
                regex_t( "[.]\\d+" ),
                regex_t( "\\d+"    )
-        });
+        }); if( data.empty() ) { return nullptr; }
 
-        ulong x=0; while( x < data.size() && data[x]==' ' ){ ++x; }
+        ulong x=0; while( x<data.size() && data[x]==' ' ){ ++x; }
 
-        if  ( data.empty() || data[x] == ',' ) { return nullptr; }
-        elif( data[x] == '"'     ) /*-------*/ { 
-              return data.slice( x+1, get_next_sec( x, data) ); }
-        elif( data[x] == '{'     ) /*-------*/ { return parse( data ); }
-        elif( data[x] == '['     ) /*-------*/ { return parse( data ); }
-        elif( data.find("false") ) /*-------*/ { return (bool) 0; }
-        elif( data.find("true")  ) /*-------*/ { return (bool) 1; }
-        elif( data.find("null")  ) /*-------*/ { return nullptr ; }
-        elif( reg[0].test(data)  ) /*-------*/ { return (string_t) data; }
-        elif( data.find('.')     ) /*-------*/ {
+        if  ( data[x] == ','    ) /*-------*/ { return nullptr; }
+        elif( data[x] == '"'    ) /*-------*/ { 
+              return data.slice( x+1, get_next_sec( data, x ) ); }
+        elif( data[x] == '{'    ) /*-------*/ { return parse( data ); }
+        elif( data[x] == '['    ) /*-------*/ { return parse( data ); }
+        elif( data == "false"   ) /*-------*/ { return bool(0); }
+        elif( data == "true"    ) /*-------*/ { return bool(1); }
+        elif( data == "null"    ) /*-------*/ { return nullptr; }
+        elif( reg[0].test(data) ) /*-------*/ { return nullptr; }
+        elif( data.find('.')    ) /*-------*/ {
             if  ( reg[1].match(data).size()>5 ){ return string::to_double(data); }
             else /*-------------------------*/ { return string::to_float (data); }
         }   elif( reg[2].match(data).size()>9 ){ return string::to_u64   (data); }
@@ -81,67 +85,70 @@ protected:
     }
 
     object_t get_object( ulong x, ulong y, const string_t& str ) const {
-    object_t out; do { type::pair<string_t,string_t> data;
-        if( string::is_space(str[x]) ){ continue; }
-       if( str[x] == '"' ){
-            auto z = get_next_sec( x, str );
-            data.first = str.slice( x+1,z );
+        object_t out; type::pair<string_t,string_t> data; do {
+    if( string::is_space(str[x]) ){ continue; }
+    if( str[x] == '"' ){ ulong w[2];
+
+            w[0] = get_next_sec( str, x );
+        if( w[0]>=str.size() ) { return nullptr; }
+        data.first = str.slice ( x+1, w[0] );
+
         while( str[x]!=':' && x<y ){ ++x; }
-            auto w = get_next_sec( x, str );
-                 w = w<0 ? str.size()-1 : w;
-            data.second = str.slice( x+1, w); x=w;
-            out[data.first] = get_data( data.second );
-        }
-    } while( x++<y ); return out.keys().empty() ? nullptr : out; }
+
+            w[1] = get_next_sec( str, x );
+        if( w[1]>=str.size() ) { return nullptr; }
+        data.second = str.slice( x+1, w[1] );
+
+        out[data.first] = get_data( data.second ); x=w[1]; 
+        
+    }} while( x++<y ); return out; }
 
     ARRAY get_array( ulong x, ulong y, const string_t& str ) const {
     queue_t<object_t> data; do {
-        if( string::is_space(str[x]) || str[x]==',' ){ continue; }
-        if( str[x] == '{' || str[x] == '[' ){
-            auto z = get_next_key( x, str );
-        if( z < 0 ){ return nullptr; }
-            data.push( parse(str.slice( x,z+1 )) ); x=z+1;
-        } elif( str[x] == '"' ) {
-            auto z = get_next_sec( x, str );
-        if( z < 0 ){ return nullptr; }
-            data.push( get_data(str.slice( x,z+1 )) ); x=z+1;
-        } elif( x != y ) {
-            ulong z=x; while( str[z]!=',' && z<y ) { ++z; }
-            data.push( get_data(str.slice( x, z )) ); x=z;
-        }
-    } while( x++<y ); return data.data(); }
+    if( string::is_space(str[x]) || str[x]==',' ){ continue; }
+    if( str[x] == '{' || str[x] == '[' ){
+
+        auto z = get_next_key( str, x );
+        if( z>=str.size() ){ return nullptr; }
+        data.push( parse(str.slice( x,z+1 )) ); x=z+1;
+
+    } elif( str[x] == '"' ) {
+
+        auto z = get_next_sec( str, x );
+        if( z>=str.size() ){ return nullptr; }
+        data.push( get_data(str.slice( x,z+1 )) ); x=z+1;
+
+    } elif( x != y ) {
+
+        ulong z=x; while( str[z]!=',' && z<y ) { ++z; }
+        data.push( get_data(str.slice( x, z )) ); x=z;
+
+    }} while( x++<y ); return data.data(); }
 
 public: json_t() noexcept {}
 
-    object_t parse( const string_t& str ) const {
-        if( str.empty() ){ return nullptr; }
-        ulong x = 0; string_t data; do {
+    object_t parse( const string_t& str ) const { if( !str.empty() ){
+        
+        ulong x=0; string_t data; do { if( !string::is_space( str[x] ) ){
 
-            if ( str[x] == '[' || str[x] == '{' || str[x] == '"' ){
-                 auto pos = get_next_key( x, str );
-            if ( pos < 0 ){ return nullptr; }
+            if( str[x]=='[' || str[x]=='{' || str[x]=='"' ){
+                auto pos = get_next_key( str, x );
+            if( pos > str.size() ){ return nullptr; }
 
-                if( str[x] == '[' ) {
-                    return get_array( x+1, pos, str );
-                } elif( str[x] == '{' ) {
-                    return get_object( x+1,pos, str );
-                } else {
-                    data = str.slice( x+1, pos-1 ); break;
-                }   x = pos + 1;
+                if  ( str[x] == '[' ){ return get_array ( x+1, pos, str ); } 
+                elif( str[x] == '{' ){ return get_object( x+1, pos, str ); } 
+                else{ return nullptr; } x = pos + 1;
 
-            } elif( str[x] == ']' || str[x] == '}' || str[x] == ')' ){
-                return nullptr;
-            } else {
-                if( string::is_space( str[x]) )
-                  { continue; } data.push( str[x] );
-            }
+            } else { return nullptr; }
 
-        } while ( x++<str.size() ); return get_data(data);
-    }
+        }} while( x++<str.size() ); 
+        
+    return get_data(data); } return nullptr; }
 
     string_t format( const object_t& obj ) const {
-        if( !obj.has_value() ){ return "{}"; } string_t out;
+    string_t out;
 
+        if(!obj.has_value  () ){ return "{}"; }
         if( obj.get_type_id() == 20 ){
             out.push('{');
 
@@ -150,7 +157,7 @@ public: json_t() noexcept {}
                  out += format( item.second ); out.push(',');
             }if( out[ out.size()-1 ] == ',' ){ out.pop(); }
 
-            out.push('}'); goto END;
+            out.push('}'); return out;
         } elif( obj.get_type_id() == 21 ){
             out.push('[');
 
@@ -158,7 +165,7 @@ public: json_t() noexcept {}
                { out += format( item ); out.push(','); }
             if ( out[ out.size()-1 ] == ',' ){ out.pop(); }
 
-            out.push(']'); goto END;
+            out.push(']'); return out;
         }
 
         switch( obj.get_type_id() ){
@@ -277,9 +284,8 @@ public: json_t() noexcept {}
             case 0xF80F: return regex::format("[${0}]",string::join(obj.as<queue_t<ldouble>>()) ); break;
 
             default: return "{}"; break;
-        }
+        }   return out;
 
-        END:; return out;
     }
 
 };}
@@ -296,30 +302,27 @@ namespace nodepp { namespace json {
 
     template<class T, class V> 
     object_t parse( const map_t<T,V>& map ){ 
-    object_t obj; for( auto &x: map.keys() )
-          { obj[x] = map[x]; } return obj;
-    }
+    object_t obj; for( auto &x: map.keys() ){ 
+             obj[x] = map[x]; 
+    } return obj; }
 
     template<class T, class V>
     string_t format( const map_t<T,V>& map ){
     object_t obj; for( auto &x: map.data() ){
-            obj[ x.first ] = x.second;
-        }   return format( obj );
-    }
+             obj[ x.first ]= x.second;
+    } return format( obj ); }
 
     /*─······································································─*/
 
     template<class T, class V> 
     array_t<object_t> parse( const array_t<map_t<T,V>>& map ){
-        queue_t<object_t> obj; for( auto &x: map )
-        { obj.push( parse(x) ); } 
-    return obj.data(); }
+    queue_t<object_t> obj; for( auto &x: map ){ 
+        obj.push( parse(x) ); 
+    } return obj.data(); }
 
     template<class T, class V>
     string_t format( const array_t<map_t<T,V>>& map ){
-    object_t obj = json::parse( map );
-        return json::format( obj );
-    }
+    object_t obj = json::parse( map ); return json::format( obj ); }
 
 }}
 

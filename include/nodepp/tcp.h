@@ -88,9 +88,7 @@ public:
             onError.emit(err); return err; 
         }   
         
-        clb(sk); onOpen.emit(sk); 
-    
-        auto self= type::bind     ( this ); 
+        auto self= type::bind     ( this ); clb(sk); onOpen.emit(sk); 
         auto e   = ptr_t<uchar_64>({0ULL});
 
         process::poll( sk, POLL_STATE::READ | POLL_STATE::EDGE, [=](){
@@ -138,7 +136,7 @@ public:
         if( sk.socket( addr.address, port )==-1 ){
             except_t err = "Error while creating TCP";
             onError.emit(err); return err; 
-        }   sk.set_sockopt( obj->agent ); int c=0;
+        }   sk.set_sockopt( obj->agent );
 
         if( sk.connect()==-1 ) {
             auto err = except_t( "Error while connecting TCP" );

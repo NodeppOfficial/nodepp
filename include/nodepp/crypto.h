@@ -655,11 +655,11 @@ protected:
     struct NODE {
         X509_NAME* name = nullptr;
         EVP_PKEY*  pkey = nullptr;
-        X509*       ctx = nullptr;
+        X509*       crt = nullptr;
         bool      state = 0;
 
        ~NODE() { 
-            if( ctx  ){ X509_free     ( ctx  ); }
+            if( crt  ){ X509_free     ( crt  ); }
             if( pkey ){ EVP_PKEY_free ( pkey ); }
             if( name ){ X509_NAME_free( name ); }
         }
@@ -671,7 +671,7 @@ public:
     X509_t( int curve_nid = NID_X9_62_prime256v1 ) : obj( 0UL ) {
     NODEPP_CRYPTO_INITIALIZATOR();
         
-        obj->ctx = X509_new(); obj->name= X509_NAME_new();  
+        obj->crt = X509_new(); obj->name= X509_NAME_new();  
         /*------------------*/ obj->pkey= EVP_PKEY_new();
         
         EVP_PKEY_CTX* pctx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, NULL);
@@ -681,38 +681,37 @@ public:
         EVP_PKEY_keygen(pctx, &obj->pkey);
         EVP_PKEY_CTX_free(pctx);
 
-        obj->state = 1; if( !obj->ctx || !obj->pkey ) 
+        obj->state = 1; if( !obj->crt || !obj->pkey ) 
         { NODEPP_THROW_ERROR("can't initializate X509_t"); }
 
     }
 
    ~X509_t() noexcept { if( obj.count()>1 ){ return; } free(); }
 
-    X509*     get_cert() const noexcept { return obj->ctx;  }
+    X509*     get_cert() const noexcept { return obj->crt ; }
 
     EVP_PKEY* get_pkey() const noexcept { return obj->pkey; }
 
-    int generate( string_t _name, string_t _contry, string_t _organization, ulong _time=31536000L ) const {
+    int generate( string_t _name, string_t _contry, string_t _organization ) const noexcept {
 
-        X509_set_version( obj->ctx, 2 ); ASN1_INTEGER_set( X509_get_serialNumber(obj->ctx), 1 );
+        X509_set_version( obj->crt, 2 ); ASN1_INTEGER_set( X509_get_serialNumber(obj->crt), 1 );
         
         X509_NAME_add_entry_by_txt( obj->name, "O",  MBSTRING_ASC, (uchar*) _organization.get(), -1, -1, 0);
         X509_NAME_add_entry_by_txt( obj->name, "C",  MBSTRING_ASC, (uchar*) _contry      .get(), -1, -1, 0);
         X509_NAME_add_entry_by_txt( obj->name, "CN", MBSTRING_ASC, (uchar*) _name        .get(), -1, -1, 0);
-        
-        X509_set_subject_name( obj->ctx, obj->name ); 
-        X509_set_issuer_name ( obj->ctx, obj->name );
 
-        if( _time != 0 ){
-            X509_gmtime_adj( X509_getm_notBefore(obj->ctx), 0     );
-            X509_gmtime_adj( X509_getm_notAfter (obj->ctx), _time );
-        }   X509_set_pubkey( obj->ctx, obj->pkey ); 
+        ASN1_TIME_set_string ( X509_getm_notBefore(obj->crt), "19700101000000Z" );
+        ASN1_TIME_set_string ( X509_getm_notAfter (obj->crt), "99991231235959Z" );
 
-        if( !X509_sign( obj->ctx, obj->pkey, EVP_sha256() ) ){ return -1; }
+        X509_set_subject_name( obj->crt, obj->name ); 
+        X509_set_issuer_name ( obj->crt, obj->name );
+        X509_set_pubkey      ( obj->crt, obj->pkey ); 
+
+        if( !X509_sign( obj->crt, obj->pkey, EVP_sha256() ) ){ return -1; }
 
     return 1; }
 
-    string_t write_private_key_to_memory( const char* pass=NULL ) const {
+    string_t write_private_key_to_memory( const char* pass=NULL ) const noexcept {
         BIO* bo = BIO_new( BIO_s_mem() ); char* data;
         
         PEM_write_bio_PrivateKey( 
@@ -722,16 +721,14 @@ public:
         );
 
         long len = BIO_get_mem_data( bo, &data ); 
-        string_t res ( data, len );
-        BIO_free(bo); return res;
+        string_t res ( data, len ); BIO_free(bo); return res;
     }
 
-    string_t write_certificate_to_memory() const {
+    string_t write_certificate_to_memory() const noexcept {
         BIO* bo = BIO_new( BIO_s_mem() ); char* data;
-        PEM_write_bio_X509( bo, obj->ctx );
+        PEM_write_bio_X509( bo, obj->crt );
         long len = BIO_get_mem_data( bo, &data );
-        string_t res ( data, len );
-        BIO_free(bo); return res;
+        string_t res ( data, len ); BIO_free(bo); return res;
     }
 
     int write_private_key( const string_t& path, const char* pass=NULL ) const {

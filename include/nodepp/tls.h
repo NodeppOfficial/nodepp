@@ -16,7 +16,6 @@
 
 #include "dns.h"
 #include "ssl.h"
-#include "ssocket.h"
 #include "expected.h"
 
 /*────────────────────────────────────────────────────────────────────────────*/
@@ -97,9 +96,7 @@ public:
             onError.emit(err); return err; 
         }   
         
-        clb(sk); onOpen.emit(sk);
-    
-        auto self= type::bind     ( this ); 
+        auto self= type::bind     ( this ); clb(sk); onOpen.emit(sk);
         auto e   = ptr_t<uchar_64>({0ULL});
 
         process::poll( sk, POLL_STATE::READ | POLL_STATE::EDGE, [=](){
@@ -155,7 +152,7 @@ public:
         }   sk.set_sockopt( obj->agent );
         
         sk.ssl = type::bind ({ ssl_t( obj->ctx, sk.get_fd() ) });
-        sk.ssl->set_hostname( addr.hostname ); int c=0;
+        sk.ssl->set_hostname( addr.hostname );
 
         if( sk.connect()==-1 ) {
             auto err = except_t( "Error while connecting TLS" );

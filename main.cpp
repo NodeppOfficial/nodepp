@@ -1,27 +1,42 @@
-#define NODEPP_EVENT_SCHEDULER NODEPP_SCHEDULER_IOURING
-#define NODEPP_ALLOW_ALLOCATOR 0
-
 #include <nodepp/nodepp.h>
-#include <nodepp/http.h>
+#include <nodepp/json.h>
 
 using namespace nodepp;
 
-void onMain(){
+void onMain() {
 
-    auto server = http::server([=]( http_t cli ){ 
-
-    //  console::log( cli.path, cli.get_fd() );
-        
-        cli.write_header( 200, header_t({
-            { "content-type", "text/html" }
-        }));
-        
-        cli.write( "<h1>Hello, World!</h1>" );
-
+    ptr_t<string_t> list ({
+        R"({"var1": { var2: hello world! }, "var2": "hello world! })" ,
+        R"({"var1": [ 10, 20, 30, "hello world" ] })",
+        R"({ var1 : 10,  var2 : "hello world! })",
+        R"({"var1 : 10,  var2 : "hello world! })",
+        R"(  var1 : 10,  var2 : "hello world! )",
+        R"( "var1": 10, "var2": "hello world! )",
+        R"([ 10, 20, 30, "hello world" ])",
+        R"({ "var": untrue })",
+        R"({
+            "AD": {
+                "code":"AD",
+                "name":"Andorra"
+            },
+            "endpoint": {
+                "host": "localhost",
+                "port": 8001,
+                "prot": "wss",
+                "range": [8001, 8001]
+            },
+            "random": "436",
+            "peer_name": "hunter917",
+            "host_id": "aHVudGVyOTE3",
+            "peer_id": "aHVudGVyOTE3"
+        })",
+        R"({ "var1": "hello world!"   var1 : 10  "var2": "hello world! )",
+        R"({ "var1": "hello world!" , var1 : 10, "var2": "hello world! )",
+        R"({ "var1": "hello world!"   var1 : 10, "var2": "hello world! )",
+        R"({ "var1": "hello world!" } var1 : 10,  var2 : "hello world! )",
+        R"({ "var1": "hello world!" }"var1": 10, "var2": "hello world!" })"
     });
 
-    server.listen( "localhost", 8000, [=]( socket_t server ){
-        console::log("server started at http://localhost:8000");
-    });
+    for( auto x: list ){ console::log( json::format( json::parse( x ) ) ); }
 
-}
+} 

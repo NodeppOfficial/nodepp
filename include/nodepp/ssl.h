@@ -18,6 +18,7 @@
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include "initializer.h"
+#include "socket.h"
 #include "crypto.h"
 #include "fs.h"
 
@@ -27,7 +28,6 @@ namespace nodepp { class ssl_t {
 protected:
     
     using onSNI = function_t<ssl_t*,string_t>;
-    using onALP = function_t<bool  ,string_t>;
 
     enum STATE : uchar { 
          SSL_STATE_UNKNOWN   = 0b00000000,
@@ -39,14 +39,13 @@ protected:
     struct NODE {
         string_t     key, crt, cha, alpn, tmp_list;
         ptr_t<string_t> protocol_list;
+        ptr_t<X509_t>   x509;
+        ptr_t<onSNI>    sni ;
 
         SSL_CTX* ctx  = nullptr;
         SSL*     ssl  = nullptr;
         BIO*     bio  = nullptr;
         uchar    state= 0;
-
-        ptr_t<X509_t>cert;
-        ptr_t<onSNI>  sni;
 
        ~NODE() {
             if( ssl ){ SSL_clear   ( ssl ); 
@@ -54,7 +53,7 @@ protected:
             if( ctx ){ SSL_CTX_free( ctx ); }
         }
 
-    };  ptr_t<NODE>   obj;
+    };  ptr_t<NODE> obj;
 
     /*─······································································─*/
     
@@ -87,31 +86,25 @@ protected:
         set_ctx_options( ctx );
         return ctx;
     }
-
-    static int SNI_CLB ( char *buf, int size, int rwflag, void *args ) {
-        if( args == nullptr || rwflag != 1 ){ return -1; }
-        strncpy( buf, (char*)args, size ); buf[ size -1 ] = '\0';
-        return strlen ( buf );
-    }
     
     /*─······································································─*/
 
     int configure_context( SSL_CTX* ctx, const string_t& key, const string_t& crt, const string_t& cha ) const noexcept { 
     int x = 1; 
 
-        if( obj->cert == nullptr ){
+        if( obj->x509 == nullptr ){
 
         if( !cha.empty() && x==1 ){ x=SSL_CTX_use_certificate_chain_file( ctx, (char*)cha ); }
         if( !crt.empty() && x==1 ){ x=SSL_CTX_use_certificate_file      ( ctx, (char*)crt, SSL_FILETYPE_PEM ); }
         if( !key.empty() && x==1 ){ x=SSL_CTX_use_PrivateKey_file       ( ctx, (char*)key, SSL_FILETYPE_PEM ); }
 
-        return x; } else { do {
+        return x; } else {
             
-        if( !SSL_CTX_use_certificate  (ctx,obj->cert->get_cert()) || !ctx ){ x = 0; break; }
-        if( !SSL_CTX_use_PrivateKey   (ctx,obj->cert->get_pkey()) )        { x = 0; break; } 
-        if( !SSL_CTX_check_private_key(ctx) )                              { x = 0; break; }
+        if( !SSL_CTX_use_certificate  (ctx,obj->x509->get_cert()) || !ctx ){ x = 0; return -1; }
+        if( !SSL_CTX_use_PrivateKey   (ctx,obj->x509->get_pkey()) )        { x = 0; return -1; } 
+        if( !SSL_CTX_check_private_key(ctx) )                              { x = 0; return -1; }
 
-        return 1; } while(0); return -1; }
+        return 1; }
 
     }
     
@@ -123,12 +116,10 @@ protected:
         if( ssl==nullptr || servername==nullptr || arg==nullptr ){ 
             *ad  = SSL_AD_UNRECOGNIZED_NAME;
             return SSL_TLSEXT_ERR_ALERT_FATAL;
-        }
-        
-        onSNI func = *((onSNI*)arg); 
+        }   onSNI* func = (onSNI*) arg; 
         
         if( servername ){ 
-            ssl_t* xtc = func(servername); 
+            ssl_t* xtc = func->emit(servername); 
         if( xtc != nullptr ){ 
             SSL_set_SSL_CTX( ssl, xtc->obj->ctx );
         } else { 
@@ -201,37 +192,41 @@ protected:
     
 protected:
 
-    static int bio_write( BIO *b, const char *buf, int len ) {
-    if( b==nullptr ){ return -1; }
+    static int bio_write( BIO *b, const char *buf, int len ) { do {
 
         auto stream = (socket_t*)BIO_get_data(b);
+
+        if( stream == nullptr ){ break; }
+    //  auto nbuf   = stream->get_buffer_data( );
         auto nlen   = min( (ulong)len, stream->get_buffer_size() );
 
-        if( stream->is_closed() ){ return -1; }
+        if( stream->is_closed() ){ break; }
         int c = stream->socket_t::__write( (char*)buf, nlen );
 
         if  ( c<=0 ){
         if  ( stream->socket_t::is_waiting() )
-            { BIO_set_retry_write   (b); return -1; }
-        else{ stream->socket_t::stop( ); return -1; }}
+            { BIO_set_retry_write   (b); break; }
+        else{ stream->socket_t::stop( ); break; }}
 
-    return c; }
+    return c; } while(0); return -1; }
 
-    static int bio_read ( BIO *b, char *buf, int len ) {
-    if( b==nullptr ){ return -1; }
+    static int bio_read ( BIO *b, char *buf, int len ) { do {
 
-        auto stream = (socket_t*)BIO_get_data(b);
+        auto stream = (socket_t*) BIO_get_data(b);
+
+        if( stream == nullptr ){ break; }
+    //  auto nbuf   = stream->get_buffer_data( );
         auto nlen   = min( (ulong)len, stream->get_buffer_size() );
 
-        if( stream->is_closed() ){ return -1; }
+        if( stream->is_closed() ){ break; }
         int c = stream->socket_t::__read( buf, nlen );
 
         if  ( c<=0 ){
         if  ( stream->socket_t::is_waiting() )
-            { BIO_set_retry_read    (b); return -1; }
-        else{ stream->socket_t::stop( ); return -1; }}
+            { BIO_set_retry_read    (b); break; }
+        else{ stream->socket_t::stop( ); break; }}
 
-    return c; }
+    return c; } while(0); return -1; }
 
     static BIO_METHOD* bio_method() {
     static BIO_METHOD* method = nullptr; do {
@@ -303,7 +298,7 @@ public:
     thread_local static ptr_t<X509_t> cert; if( cert.null() ) {
         cert= type::bind( X509_t() ); 
         cert->generate( "Node", "Node", "Node" );
-    }   obj->state = STATE::SSL_STATE_USED; obj->cert = cert; }
+    }   obj->state = STATE::SSL_STATE_USED; obj->x509 = cert; }
     
     /*─······································································─*/
 
@@ -345,12 +340,6 @@ public:
     
     /*─······································································─*/
 
-    void set_password( const char* pass ) const noexcept {
-        if( !is_available() ){ return; }
-        SSL_CTX_set_default_passwd_cb( obj->ctx, &SNI_CLB );
-        SSL_CTX_set_default_passwd_cb_userdata( obj->ctx, (void*)pass );
-    }
-
     int set_hostname( const string_t& name ) const noexcept {
         if( !is_available() ){ return -1; }
         return SSL_set_tlsext_host_name( obj->ssl, name.data() );
@@ -377,8 +366,9 @@ public:
     /*─······································································─*/
 
     template< class T >
-    int _connect( T* stream ) const noexcept { do{ if( is_connected() ){ break; }
-
+    int _connect( T* stream ) const noexcept { do {
+        
+        if( is_connected() ){ break; }
         BIO_set_data( obj->bio, (void*) stream );
 
         int c=is_server () ? SSL_accept ( obj->ssl ) 
@@ -386,8 +376,9 @@ public:
         int o=is_blocked( stream, c );
         if( o<=0 ){ return o; }
 
-    obj->state|=STATE::SSL_STATE_CONNECTED;
-    return 1; } while(0); return 1; }
+        obj->state|=STATE::SSL_STATE_CONNECTED;
+
+    } while(0); return 1; }
 
     /*─······································································─*/
 
@@ -450,6 +441,47 @@ public:
     void free() const noexcept {
         if( is_connected() ){ SSL_shutdown( obj->ssl ); }
         obj->state = STATE::SSL_STATE_UNKNOWN;
+    }
+    
+};}
+
+/*────────────────────────────────────────────────────────────────────────────*/
+
+#endif
+
+/*────────────────────────────────────────────────────────────────────────────*/
+
+#ifndef NODEPP_SSCOKET
+#define NODEPP_SSCOKET
+
+/*────────────────────────────────────────────────────────────────────────────*/
+
+namespace nodepp { class ssocket_t : public socket_t { public: ptr_t<ssl_t> ssl;
+    
+    ssocket_t( ssl_t ctx, int df, ulong size=NODEPP_CHUNK_SIZE ) noexcept :
+    socket_t ( df, size ), ssl({ ssl_t( ctx, df ) }) {}
+
+    ssocket_t( socket_t cli ) noexcept : socket_t( cli ), ssl( 0UL ){}
+
+    ssocket_t( int AF, int SOCK, int IPPROTO ) noexcept : 
+    socket_t ( AF, SOCK, IPPROTO ) , ssl( 0UL ){}
+
+    ssocket_t() noexcept : socket_t(), ssl( 0UL ) {}
+
+    /*─······································································─*/
+
+    virtual int __read( char* bf, const ulong& sx ) const noexcept override {
+        if ( process::millis() > get_recv_timeout() || is_closed() )
+           { return -1; } if ( sx==0 ) { return  0; }
+        if ( ssl.null() ) /*--------*/ { return -1; }
+        return ssl[0]._read( this, bf, sx ); 
+    }
+
+    virtual int __write( char* bf, const ulong& sx ) const noexcept override {
+        if ( process::millis() > get_send_timeout() || is_closed() )
+           { return -1; } if ( sx==0 ) { return  0; } 
+        if ( ssl.null() ) /*--------*/ { return -1; }
+        return ssl[0]._write( this, bf, sx ); 
     }
     
 };}

@@ -76,26 +76,29 @@ protected:
     ptr_t  <int> get_next_regex( string_t pattern, ulong off ) const noexcept {
     queue_t<int> out;
 
-        while( off< pattern.size() ){
-           if( pattern[off] == '|' ){ out.push(off); }
-           if( pattern[off] == '[' || pattern[off]== '{' ||
-               pattern[off] == '(' //
-           ) { off = get_next_key( pattern,off ); continue; }
-           if( pattern[off] == '\\'){ ++off; } /*-*/ ++off;
-        }
+        while( off < pattern.size() ){ switch( pattern[off] ){
+            case '|': out.push( off ); break;
+            case '[': case '{': case '(':
+                off = get_next_key( pattern, off ); 
+            continue; break; case '\\': ++off; break;
+        } ++off; }
 
     out.push( pattern.size() ); return out.data(); }
 
     ulong get_next_key( string_t pattern, ulong off ) const noexcept {
-    uchar k=0; while( off < pattern.size() && k < 0x7F ){
+    uchar k=0; 
+    
+        while( off < pattern.size() && k < 0x7F ){
 
-        switch( pattern[off] ){ /**/ case '\\': ++off ; break;
-            case '[': k += 1; break; case ']' : k -= 1; break;
-            case '(': k += 2; break; case ')' : k -= 2; break;
-            case '{': k += 3; break; case '}' : k -= 3; break;
-        }   if( k==0 ) /**/ { break; }
+            switch( pattern[off] ){ /**/ case '\\': ++off ; break;
+                case '[': k += 1; break; case ']' : k -= 1; break;
+                case '(': k += 2; break; case ')' : k -= 2; break;
+                case '{': k += 3; break; case '}' : k -= 3; break;
+            }   if( k==0 ) /**/ { break; }
 
-    ++off; } return off; }
+        ++off; } 
+        
+    return k==0 ? off : ulong(-1); }
 
     /*─······································································─*/
 
@@ -426,14 +429,12 @@ protected:
     queue_t<int> get_next_regex( ulong _pos=0 ) const noexcept { 
     queue_t<int> out ({ 0 });
 
-        while( _pos < obj->regex.size() ){
-            if( obj->regex[_pos] == '|' ){ out.push(_pos+1); }
-            if( obj->regex[_pos] == '[' ||
-                obj->regex[_pos] == '{' ||
-                obj->regex[_pos] == '(' //
-             ){ _pos = get_next_key( _pos ); continue; }
-            if( obj->regex[_pos] =='\\' ){ ++_pos; } ++_pos;
-        }
+        while( _pos < obj->regex.size() ){ switch( obj->regex[_pos] ){
+            case '|': out.push( _pos+1 ); break;
+            case '[': case '{': case '(':
+                _pos = get_next_key( _pos ); 
+            continue; break; case '\\': ++_pos; break;
+        } ++_pos; }
 
     return out; }
 
@@ -446,7 +447,7 @@ protected:
             case '{': k += 3; break; case '}' : k -= 3; break;
         }   if( k==0 ) /**/ { break; } 
             
-    ++_pos; } return _pos; }
+    ++_pos; } return k==0 ? _pos : ulong(-1); }
 
     ptr_t<int> get_rep( int pos, int npos ) const noexcept {
     ptr_t<int>     rep({ 0, 0 }); 
