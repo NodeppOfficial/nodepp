@@ -27,7 +27,6 @@ namespace nodepp { namespace _socket_ {
     inline void start_device(){ 
     static bool sockets=false; do {
         if( sockets == true ){ break; } WSADATA wsaData;
-            process::NODEPP_SIGNAL().onSIGEXIT.once([=](){ WSACleanup(); });
         if( WSAStartup(MAKEWORD(2,2),&wsaData)!= 0 )
           { NODEPP_THROW_ERROR("Failed to initialize Winsock"); }
     sockets = true; } while(0); }

@@ -129,20 +129,16 @@ public:
             regex_t( "?[^#]+"  )
         }); 
         
-        uchar_64 _time_=0, _state_=0; int c=0;
-        
-    while( (c=([&](){ coBegin
-
-        set_recv_mode( nullptr ); if( is_server() ) { 
+    do{ set_recv_mode( nullptr ); if( is_server() ) { 
         set_send_mode( nullptr ); }
     
-        if( !is_available() ) /*--------------*/ { coEnd; } 
-        if( http->line(this)==1 ) /*----------*/ { coEnd; } 
-        if( http->line.state<=0 ) /*----------*/ { coEnd; }
-        if( http->line.data.find("HTTP").null() ){ coEnd; }
+        if( !is_available() ) /*--------------*/ { break; } 
+        if( http->line(this)==1 ) /*----------*/ { break; } 
+        if( http->line.state<=0 ) /*----------*/ { break; }
+        if( http->line.data.find("HTTP").null() ){ break; }
 
         do{ auto base = reg[0].search_all( http->line.data );
-        if( base.size()<3 ){ coEnd; }
+        if( base.size()<3 ){ return -1; }
 
             auto a = http->line.data.slice_view( base[0][0], base[0][1] );
             auto b = http->line.data.slice_view( base[1][0], base[1][1] );
@@ -161,7 +157,7 @@ public:
         }} while(0); 
 
         for(;;){ 
-        if ( http->line( this )==1 ){ coEnd; } 
+        if ( http->line( this )==1 ){ return -1; } 
         if ( http->line.state > 0  ){
 
             auto x = http->line.data; 
@@ -174,13 +170,9 @@ public:
         } else { break; }}
 
         http->read.borrow = type::move( get_borrow() ); 
-        set_recv_mode( headers ); coStay(0);
+        set_recv_mode( headers );
 
-    coFinish })())==1 ){
-        
-        if( is_waiting() ){ process::next(); }
-
-    } return c==0 ? 1 : -1; }
+    return 1; } while(0); return -1; }
     
     /*─······································································─*/
 

@@ -257,7 +257,6 @@ namespace nodepp { class kernel_t {
 private:
 
     using EPOLLFD = struct epoll_event;
-    using ETIMER  = struct timespec;
 
     enum FLAG : uchar { 
          KV_STATE_UNKNOWN = 0b00000000, 
@@ -327,22 +326,6 @@ protected:
     return obj->timeout; }
 
     /*─······································································─*/
-
-    ptr_t<ETIMER> get_delay_tm() const noexcept {
-
-        uchar_32 tasks= obj->ev_queue.size();
-        uchar_32 TIME = get_timeout();
-
-        if(!obj->kv_queue.empty() && tasks==0 ){ 
-        if( obj.count()==1 ) /*------*/ { return nullptr; }}
-        if( obj.count()> 1 && tasks==0 ){ return nullptr; }
-          
-        ptr_t<ETIMER> ts( 0UL, ETIMER() );
-        
-        ts->tv_sec  =  TIME / 1000;
-        ts->tv_nsec = (TIME % 1000) * 1000000;
-
-    return ts; }
 
     uchar_32 get_delay_ms() const noexcept { 
 

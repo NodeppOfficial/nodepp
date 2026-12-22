@@ -67,6 +67,8 @@ namespace nodepp { namespace os {
     
     /*─······································································─*/
 
+    inline void memory_trim() { NODEPP_MEMORY_TRIM_CALLBACK(); }
+
     inline bool is_little_endian(){
         uchar_16 value = 0x01;
         return ( (char*)&value )[0] == 0x01;

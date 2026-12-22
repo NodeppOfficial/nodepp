@@ -38,6 +38,10 @@
 #define NODEPP_ALLOW_STD_SUPPORT 1
 #endif
 
+#ifndef NODEPP_ALLOW_ALLOCATOR_TRIM
+#define NODEPP_ALLOW_ALLOCATOR_TRIM 0
+#endif
+
 #ifndef NODEPP_ALLOW_THROW_EXCEPTION
 #define NODEPP_ALLOW_THROW_EXCEPTION 1
 #endif
@@ -157,14 +161,14 @@ return 0; } void NODEPP_BEGIN
 /*────────────────────────────────────────────────────────────────────────────*/
 
 #define NODEPP_CHUNK_SIZE       CHUNK_KB(64)
+#define NODEPP_HEAP_SIZE        CHUNK_KB(64)
 #define NODEPP_MAX_BATCH_SIZE   CHUNK_KB(4)
 #define NODEPP_MAX_SSO_SIZE     CHUNK_KB(1)
-#define NODEPP_ARCH_SIZE        sizeof(void*)*8
-#define NODEPP_MAX_SOCKET       nodepp::os::get_soft_fileno()
-#define NODEPP_HASH_TABLE_SIZE  (uchar_16) -1
 #define NODEPP_MAX_PATH_SIZE    CHUNK_KB(1)
 #define NODEPP_UNBFF_SIZE       CHUNK_KB(4)
-#define NODEPP_HEAP_SIZE        CHUNK_KB(64)
+#define NODEPP_HASH_TABLE_SIZE  (uchar_16) -1
+#define NODEPP_ARCH_SIZE        sizeof(void*)*8
+#define NODEPP_MAX_SOCKET       nodepp::os::get_soft_fileno()
 
 /*────────────────────────────────────────────────────────────────────────────*/
 

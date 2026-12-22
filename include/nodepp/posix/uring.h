@@ -70,7 +70,7 @@ protected:
     
     /*─······································································─*/
 
-    struct DONE { string_t mem; int fd, mode; IOmsg msg; IOvec iov; IOsqe sqe; IOcqe cqe; };
+    struct DONE { int fd, mode; IOmsg msg; IOvec iov; IOsqe sqe; IOcqe cqe; };
     struct DENO { DONE data[2]; void* addr; };
     struct NODE {
  
@@ -114,8 +114,7 @@ protected:
         if( mem.mode==FLAG::URING_FLAG_FREE ){ return -1; }
         if( mem.mode==FLAG::URING_FLAG_DONE ){
             mem.mode =FLAG::URING_FLAG_FREE ;
-            return is_blocked( &c, err )? -2: c; 
-        }
+        return is_blocked( &c, err )? -2: c ;}
 
     return -2; }
     
@@ -139,9 +138,6 @@ protected:
 
         auto &mem     = /*-----*/ obj->que.last()->data; 
         fd ->get_pd() = (uchar_64)obj->que.last();
-
-        mem.data[0].mem.resize( NODEPP_CHUNK_SIZE );
-        mem.data[1].mem.resize( NODEPP_CHUNK_SIZE );
 
         mem.addr         = nullptr;
         mem.data[0].mode = FLAG::URING_FLAG_FREE;
@@ -336,11 +332,8 @@ public:
 
         IOsqe &sqe    = mem.sqe; memset( &sqe, 0, sizeof(IOsqe) );
         mem.mode      = FLAG::URING_FLAG_USED ;
-        string_t &raw = mem.mem;
-        
-        memcpy( raw.get(), buf, size );
 
-        sqe.addr      = (uchar_64) raw.get();
+        sqe.addr      = (uchar_64) buf;
         sqe.fd        = fd->get_fd();
         sqe.len       = size;
         sqe.off       = -1  ;
@@ -366,9 +359,8 @@ public:
 
         IOsqe &sqe    = mem.sqe; memset( &sqe, 0, sizeof(IOsqe) );
         mem.mode      = FLAG::URING_FLAG_USED;
-        string_t &raw = mem.mem;
 
-        sqe.addr      = (uchar_64) raw.get();
+        sqe.addr      = (uchar_64) buf;
         sqe.fd        = fd->get_fd();
         sqe.len       = size;
         sqe.off       = -1  ;
@@ -377,12 +369,7 @@ public:
 
         obj->sque.push( mem );
 
-    } int out = io_consumer( raw, flag ); if( out>0 ){
-        
-        string_t &raw = mem.mem;
-        memcpy( buf, raw.get(), out );
-
-    } return out; }
+    } return io_consumer( raw, flag ); }
     
     /*─······································································─*/
     
@@ -453,14 +440,12 @@ public:
 
         IOsqe &sqe    = mem.sqe; memset( &sqe, 0, sizeof(IOsqe) );
         mem.mode      = FLAG::URING_FLAG_USED;
-        string_t &raw = mem.mem;
 
-        memcpy( raw.get(), buf, size );
         sqe.opcode    = IORING_OP_SEND;
         sqe.msg_flags = flags;
         sqe.len       = size ;
         sqe.fd        = fd->get_fd();
-        sqe.addr      = (uchar_64) raw.get();
+        sqe.addr      = (uchar_64) buf;
         sqe.user_data = fd->get_pd()|( uchar_64(flag) )<<48; 
 
         obj->sque.push( mem );
@@ -485,10 +470,7 @@ public:
         IOvec &iov = mem.iov; memset( &iov, 0, sizeof(IOvec) );
 
         mem.mode        = FLAG::URING_FLAG_USED;
-        string_t &raw   = mem.mem; 
-
-        memcpy( raw.get(), buf, size );
-        iov.iov_base    = raw.get();
+        iov.iov_base    = buf ;
         iov.iov_len     = size;
 
         msg.msg_name    = (void*)addr;
@@ -524,24 +506,18 @@ public:
     if( !is_blocked( &c, errno ) ){ return c; }
 
         IOsqe &sqe = mem.sqe; memset( &sqe, 0, sizeof(IOsqe) );
+        
         mem.mode      = FLAG::URING_FLAG_USED;
-        string_t &raw = mem.mem;
-
         sqe.opcode    = IORING_OP_RECV;
         sqe.fd        = fd->get_fd();
         sqe.msg_flags = flags;
         sqe.len       = size ;
-        sqe.addr      = (uchar_64) raw.get();
+        sqe.addr      = (uchar_64) buf;
         sqe.user_data = fd->get_pd()|( uchar_64(flag) )<<48; 
 
         obj->sque.push( mem );
 
-    } int out = io_consumer( raw, flag ); if( out>0 ){
-
-        string_t &raw = mem.mem; 
-        memcpy( buf, raw.get(), out );
-
-    } return out; }
+    } return io_consumer( raw, flag ); }
     
     template< class T, class V >
     int recvfrom( T* fd, void* buf, size_t len, int flags, V* addr, socklen_t* addrlen ) const noexcept {
@@ -553,7 +529,7 @@ public:
         auto size = min( len, size_t(NODEPP_CHUNK_SIZE) );
 
     if( mem.mode == FLAG::URING_FLAG_FREE ){
-        int c   = ::recvfrom( fd->get_fd(), buf, size, flags, addr, addrlen );
+        int c = ::recvfrom( fd->get_fd(), buf, size, flags, addr, addrlen );
     if( !is_blocked( &c, errno ) ){ return c; }
 
         IOsqe &sqe = mem.sqe; memset( &sqe, 0, sizeof(IOsqe) );
@@ -561,7 +537,7 @@ public:
         IOvec &iov = mem.iov; memset( &iov, 0, sizeof(IOvec) );
 
         mem.mode        = FLAG::URING_FLAG_USED;
-        iov.iov_base    = mem.mem.get();
+        iov.iov_base    = buf ;
         iov.iov_len     = size;
 
         msg.msg_name    = (void*)addr;
@@ -579,12 +555,7 @@ public:
 
         obj->sque.push( mem );
 
-    } int out = io_consumer( raw, flag ); if( out>0 ){
-
-        string_t &raw = mem.mem; 
-        memcpy( buf, raw.get(), out );
-
-    } return out; }
+    } return io_consumer( raw, flag ); }
 
 }; }
 

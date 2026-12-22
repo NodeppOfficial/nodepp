@@ -40,7 +40,7 @@ protected:
     
     /*─······································································─*/
 
-    struct DONE { string_t mem; int mode; WSAOVERLAPPED ov; WSABUF buf; DWORD c,f; HANDLE fd; };
+    struct DONE { WSAOVERLAPPED ov; WSABUF buf; DWORD c,f; HANDLE fd; int mode; uchar mem[512]; };
     struct DENO { DONE data[2]; void* addr; };
     struct NODE { HANDLE pd;
 
@@ -103,9 +103,6 @@ protected:
         auto &mem     = /*-----*/ obj->que.last()->data;
         fd ->get_pd() = (uchar_64)obj->que.last();
 
-        mem.data[0].mem.resize( NODEPP_CHUNK_SIZE );
-        mem.data[1].mem.resize( NODEPP_CHUNK_SIZE );
-        
         mem.addr         = nullptr;
         mem.data[0].mode = FLAG::IOCP_FLAG_FREE;
         mem.data[1].mode = FLAG::IOCP_FLAG_FREE;
@@ -200,11 +197,11 @@ public:
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
         auto &ov  = mem.ov ; memset( &ov, 0, sizeof(OVERLAPPED) );
-        auto &c   = mem.c  ; c  = 0UL; auto &raw = mem.mem;
+        auto &c   = mem.c  ; c  = 0UL;
         auto &hd  = mem.fd ; hd = fd->get_fd();
         
-        ov.Offset=offset[0]; memcpy( raw.get(), buf, size );
-        WriteFile( fd->get_fd(), raw.get(), size, &c, &ov );
+        ov.Offset=offset[0]; memcpy( buf, buf, size );
+        WriteFile( fd->get_fd(), buf, size, &c, &ov );
 
     if( !is_blocked( GetLastError() ) ){
 
@@ -230,22 +227,20 @@ public:
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
         auto &ov  = mem.ov ; memset( &ov, 0, sizeof(OVERLAPPED) );
-        auto &c   = mem.c  ; c  = 0UL; auto &raw = mem.mem;
+        auto &c   = mem.c  ; c  = 0UL;
         auto &hd  = mem.fd ; hd = fd->get_fd();
         
         ov.Offset=offset[0];
-        ReadFile( fd->get_fd(), raw.get(), size, &c, &ov );
+        ReadFile( fd->get_fd(), buf, size, &c, &ov );
 
     if( !is_blocked( GetLastError() ) ) {
 
         mem.mode = FLAG::IOCP_FLAG_FREE;
-        memcpy( buf, raw.get(), c ); 
         offset[0]+= c; return c;
 
     }} int out = io_consumer( raw, flag ); if( out>0 ){
 
-        string_t &raw = mem.mem; offset[0] += out; 
-        memcpy( buf, raw.get(), out );
+        offset[0] += out; 
 
     } return out; }
     
@@ -308,9 +303,8 @@ public:
 
         auto &ov  = mem.ov ; memset( &ov, 0, sizeof(OVERLAPPED) );
         auto &hd  = mem.fd ; hd = (HANDLE) fd->get_fd();
-        auto &c   = mem.c  ; c  = 0UL  ; SOCKET tmp;
-        auto &raw = mem.mem;
-        auto sk   = (SOCKET*) raw.get();
+        auto &c   = mem.c  ; c  = 0UL; 
+        auto sk   = (SOCKET*) mem.mem;
 
         LPFN_ACCEPTEX accept = nullptr;
 
@@ -321,7 +315,7 @@ public:
             &accept, sizeof(accept), &c, NULL, NULL
         );
 
-    if( accept( fd->get_fd(), sk[0], raw.get()+sizeof(SOCKET), 0, addr_len[0]+16, addr_len[0]+16, &c, &ov ) ){
+    if( accept( fd->get_fd(), sk[0], mem.mem+sizeof(SOCKET), 0, addr_len[0]+16, addr_len[0]+16, &c, &ov ) ){
 
         auto en = fd->get_fd();
         int  c  =::setsockopt( sk[0], SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT, (char*)&en, sizeof(SOCKET) );
@@ -333,7 +327,7 @@ public:
 
     }} int out = io_consumer( raw, flag ); if( out>=0 ){
 
-        string_t &raw = mem.mem; auto sk = (SOCKET*) raw.get(); auto en = fd->get_fd();
+        auto sk = (SOCKET*) mem.mem; auto en = fd->get_fd();
         int c=::setsockopt( sk[0], SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT, (char*)&en, sizeof(SOCKET) );
         return c==0 ? sk[0] : INVALID_SOCKET; 
 
@@ -354,21 +348,16 @@ public:
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
         auto &ov  = mem.ov ; memset( &ov, 0, sizeof(OVERLAPPED) );
-        auto &c   = mem.c  ; c  = 0UL  ; auto &raw = mem.mem;
-        auto &f   = mem.f  ; f  = flags;
-        auto &bu  = mem.buf; bu = { size, raw.get() };
+        auto &c   = mem.c  ; c  = 0UL   ;
+        auto &f   = mem.f  ; f  = flags ;
+        auto &bu  = mem.buf; bu = { size, (char*) buf };
         auto &hd  = mem.fd ; hd = (HANDLE) fd->get_fd();
 
-        memcpy ( raw.get(), buf, size );
         WSASend( fd->get_fd(), &bu, 1, &c, f, &ov, NULL );
 
     if( !is_blocked( GetLastError() ) ) {
         mem.mode = FLAG::IOCP_FLAG_FREE; return int(c);
-    }} 
-
-        return io_consumer( raw, flag ); 
-    
-    }
+    }}  return io_consumer( raw, flag ); }
 
     template< class T, class V >
     int sendto( T* fd, void* buf, DWORD len, int flags, V* addr, socklen_t addrlen ) const noexcept {
@@ -383,21 +372,16 @@ public:
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
         auto &ov  = mem.ov ; memset( &ov, 0, sizeof(OVERLAPPED) );
-        auto &c   = mem.c  ; c  = 0UL  ; auto &raw = mem.mem;
-        auto &f   = mem.f  ; f  = flags;
-        auto &bu  = mem.buf; bu = { size, raw.get() };
+        auto &c   = mem.c  ; c  = 0UL   ;
+        auto &f   = mem.f  ; f  = flags ;
+        auto &bu  = mem.buf; bu = { size, (char*) buf };
         auto &hd  = mem.fd ; hd = (HANDLE) fd->get_fd();
 
-        memcpy   ( raw.get   (), buf, size );
         WSASendTo( fd->get_fd(), &bu, 1, &c, f, addr, addrlen, &ov, NULL );
 
     if( !is_blocked( GetLastError() ) ) {
         mem.mode = FLAG::IOCP_FLAG_FREE; return int(c);
-    }} 
-    
-        return io_consumer( raw, flag );
-    
-    }
+    }}  return io_consumer( raw, flag ); }
 
     /*─······································································─*/
 
@@ -414,9 +398,9 @@ public:
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
         auto &ov  = mem.ov ; memset( &ov, 0, sizeof(OVERLAPPED) );
-        auto &c   = mem.c  ; c  = 0UL  ; auto &raw = mem.mem;
-        auto &f   = mem.f  ; f  = flags;
-        auto &bu  = mem.buf; bu = { size, raw.get() };
+        auto &c   = mem.c  ; c  = 0UL   ;
+        auto &f   = mem.f  ; f  = flags ;
+        auto &bu  = mem.buf; bu = { size, (char*) buf };
         auto &hd  = mem.fd ; hd = (HANDLE) fd->get_fd();
 
         WSARecv( fd->get_fd(), &bu, 1, &c, &f, &ov, NULL );
@@ -424,14 +408,9 @@ public:
     if( !is_blocked( GetLastError() ) ){
         
         mem.mode = FLAG::IOCP_FLAG_FREE; 
-        memcpy( buf, raw.get(), c ); return int(c);
+        return int(c);
 
-    }} int out = io_consumer( raw, flag ); if( out>0 ){
-
-        string_t &raw = mem.mem; 
-        memcpy( buf, raw.get(), out );
-
-    } return out; }
+    }} return io_consumer( raw, flag ); }
 
     template< class T, class V >
     int recvfrom( T* fd, void* buf, DWORD len, int flags, V* addr, socklen_t* addrlen ) const noexcept {
@@ -446,9 +425,9 @@ public:
         mem.mode  = FLAG::IOCP_FLAG_USED ;
 
         auto &ov  = mem.ov ; memset( &ov, 0, sizeof(OVERLAPPED) );
-        auto &c   = mem.c  ; c  = 0UL  ; auto &raw = mem.mem;
-        auto &f   = mem.f  ; f  = flags;
-        auto &bu  = mem.buf; bu = { size, raw.get() };
+        auto &c   = mem.c  ; c  = 0UL   ;
+        auto &f   = mem.f  ; f  = flags ;
+        auto &bu  = mem.buf; bu = { size, (char*) buf };
         auto &hd  = mem.fd ; hd = (HANDLE) fd->get_fd();
 
         WSARecvFrom( fd->get_fd(), &bu, 1, &c, &f, addr, addrlen, &ov, NULL );
@@ -456,14 +435,9 @@ public:
     if( !is_blocked( GetLastError() ) ) {
         
         mem.mode = FLAG::IOCP_FLAG_FREE; 
-        memcpy( buf, raw.get(), c ); return int(c);
+        return int(c);
 
-    }} int out = io_consumer( raw, flag ); if( out>0 ){
-
-        string_t &raw = mem.mem; 
-        memcpy( buf, raw.get(), out );
-
-    } return out; }
+    }} return io_consumer( raw, flag ); }
 
 };}
 

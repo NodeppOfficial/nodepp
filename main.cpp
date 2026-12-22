@@ -8,14 +8,13 @@ void onMain(){
 
     auto server = http::server([=]( http_t cli ){ 
 
-        console::log( cli.path, cli.get_fd() );
+    //  console::log( cli.path, cli.get_fd() );
         
         cli.write_header( 200, header_t({
             { "content-type", "text/html" }
         }));
         
-        cli.write( date::fulltime() );
-        cli.close();
+        cli.write( "hello world!" );
 
     });
 

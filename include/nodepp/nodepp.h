@@ -70,10 +70,10 @@ namespace nodepp { namespace process {
         return NODEPP_EVLOOP().next(); 
     }
 
-    inline void exit( int err=0 ){
-    if( should_close () ){ goto DONE; } do {
-        NODEPP_SHTDWN() = true; clear(); 
-    } while(0); DONE:; ::exit(err); }
+    inline void exit( int err=0 ){ do {
+        if( should_close() ){ break; }
+        clear(); NODEPP_SHTDWN()=true; 
+    } while(0); ::exit(err); }
 
 }}
 
@@ -86,7 +86,6 @@ namespace nodepp { namespace process {
 namespace nodepp { namespace process {
 
     inline void start( int argc, char** args ){
-        NODEPP_SIGNAL().onSIGEXIT.once([=](){ process::exit(0); }); 
         
         auto& tmp = NODEPP_ARGMNT(); int i=0; do { 
 
@@ -111,10 +110,7 @@ namespace nodepp { namespace process {
 
     /*─······································································─*/
 
-    inline void start(){ 
-        NODEPP_SIGNAL().onSIGEXIT.once([=](){ process::exit(0); }); 
-        signal::start(); 
-    }
+    inline void start(){ signal::start(); }
 
     inline void wait (){ 
         while( !process::should_close() ){ process::next (); }   
