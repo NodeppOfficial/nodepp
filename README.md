@@ -17,7 +17,7 @@ Most runtimes grow until they can't be understood. Nodepp went the other directi
 ### **[Enigma Machine - Arduino Nano](https://wokwi.com/projects/449104127751150593)**: A fully functional Enigma machine running on 2KB of RAM.
 https://github.com/user-attachments/assets/9b870671-3854-444f-893d-40fdce31a629
 
-### **[Spacesus.io](https://spacesus.io)**: Fullstack P2P multiplayer game built on Nodepp, WebRTC, and Raylib.
+### **[Spacesus.io](https://ungine-dev.github.io/SpaceSus.io/)**: Fullstack P2P multiplayer game built on Nodepp, WebRTC, and Raylib.
 https://github.com/user-attachments/assets/a8b4d56d-0291-4aa8-98e6-926116215f8f
 
 ## Benchmarks
