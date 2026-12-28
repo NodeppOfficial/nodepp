@@ -174,6 +174,17 @@ namespace TEST { namespace QUEUE {
             } while(0); TEST_FAIL();
         });
 
+        TEST_ADD( test, "TEST 15 | queue move sorting 2", [](){
+                
+            queue_t<int> que ({ 10 });
+            que.move( que.first(), nullptr );
+
+            if( que.first()->data == 10 ){
+                TEST_DONE();
+            }   TEST_FAIL();
+
+        });
+
         test.onClose.once([=](){
             console::log("\nRESULT | total:", *totl, "| passed:", *done, "| error:", *err, "| skipped:", *skp );
         });

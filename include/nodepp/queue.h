@@ -379,7 +379,7 @@ public:
             if( b->prev != nullptr ){ b->prev->next = a; } b->prev = a;
             if( obj->fst == b )/*-*/{ obj->fst      = a; }
 
-        } else {
+        } elif( a != obj->lst ) {
 
             if( a->next!= nullptr ){ a->next->prev = a->prev; }
             if( a->prev!= nullptr ){ a->prev->next = a->next; }
