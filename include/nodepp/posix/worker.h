@@ -39,10 +39,11 @@ protected:
         self->obj->krn = &process::kernel();
 
         while( !self->is_closed( ) ){
-        if   ( self->obj->cb()==-1 ){ break; }
-            auto time = coroutine::getno().delay;
-            auto delay= time==0 ? 1 : time;
-        process::delay( time ); process::next(); }
+            auto c = self->obj->cb();
+        if( c==-1 ){ break; }
+            process::delay( c>1 ? coroutine::timeout() : 0ULL ); 
+            process::next (); 
+        }
 
     self->free(); return nullptr; }
 

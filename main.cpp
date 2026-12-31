@@ -1,13 +1,19 @@
 #include <nodepp/nodepp.h>
-#include <nodepp/http.h>
-#include <nodepp/date.h>
 
 using namespace nodepp;
 
 void onMain(){
 
-    queue_t<int> que({ 10 });
-    que.move( que.first(), nullptr );
-    console::log( que.first()->data );
+    event_t<> event;
+
+    process::add([=](){ 
+        console::log( "this must be seen in real time", process::now() );
+        event.emit(); return 1; 
+    });
+
+    event.add( coroutine::add( COROUTINE(){
+    coBegin coDelay(1000); do {
+        console::log( "this must be seen every second" );
+    } while(0); coAgain }));
 
 }

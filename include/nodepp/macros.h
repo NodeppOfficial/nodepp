@@ -100,20 +100,22 @@ template< class T > T clamp( const T& val, const T& _min, const T& _max ){ retur
 
 /*────────────────────────────────────────────────────────────────────────────*/
 
-#define coDelay(VALUE)           do { _time_=nodepp::process::now()+VALUE; while( nodepp::process::now()<_time_ ){ coErrno(VALUE,__LINE__,1); }} while(0);
-#define coErrno(DELAY,STATE,OUT) do { coSet( STATE ); nodepp::coroutine::getno( OUT,coGet,DELAY ); return OUT; case STATE:; } while(0);
-
-#define coGoto(VALUE)            do { coSet( VALUE ); nodepp::coroutine::getno(1,coGet); return 1; } while(0);
-#define coStay(VALUE)            do { coSet( VALUE ); nodepp::coroutine::getno(0,coGet); return 0; } while(0);
-#define coNext                   do { coErrno(0UL, __LINE__ ,1); /*-----------------------------*/ } while(0);
-#define coYield(VALUE)           do { coErrno(0UL, VALUE,1); /*---------------------------------*/ } while(0);
-#define coWait(VALUE)            do { while( VALUE ){ /*-------------------------------*/ coNext; }} while(0);
-#define coEnd                    do { _time_=0; _state_=_time_; /**/ nodepp::coroutine::getno(-1); } while(0); return -1;
-#define coStop                      } _time_=0; _state_=_time_; /**/ nodepp::coroutine::getno(-1); } while(0); return -1;
-
 #define coStart thread_local static uchar_64 _state_=0; thread_local static uchar_64 _time_=0; coBegin
-#define coBegin do { switch(_state_){ case 0:; nodepp::coroutine::getno(-2);
+#define coBegin do { switch(_state_){ case 0:;
 #define coEmit  int operator()
+
+#define coGoto(VALUE)  do { coSet( VALUE  ); /*-----------*/ return 1; } while(0);
+#define coStay(VALUE)  do { coSet( VALUE  ); /*-----------*/ return 0; } while(0);
+#define coNext         do { coSet(__LINE__); return 1; case __LINE__:; } while(0);
+#define coYield(VALUE) do { coSet( VALUE  ); return 1; case VALUE   :; } while(0);
+#define coWait(VALUE)  do { while( VALUE  ){ coNext; } /*-----------*/ } while(0);
+#define coEnd          do { _state_=_time_; /*----------------------*/ } while(0); return -1;
+#define coStop            } _state_=_time_; /*----------------------*/ } while(0); return -1;
+
+#define coDelay(VALUE) do {             \
+   _time_=nodepp::process::now()+VALUE; \
+   coSet(__LINE__); case __LINE__:;     \
+if( nodepp::process::now()<_time_ ){ return 2; } _time_=0; } while(0);
 
 #define coSet(VALUE) _state_ = VALUE
 #define coGet        _state_

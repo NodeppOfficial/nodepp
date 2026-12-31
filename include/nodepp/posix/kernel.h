@@ -216,13 +216,8 @@ public:
     /*─······································································─*/
 
     template< class T, class... V > 
-    int await( T cb, const V&... args ) const { int c=0;
-
-        if ((c =cb(args...))>=0 ){
-        if ( c==1 ){ auto t = coroutine::getno().delay;
-        if ( t >0 ){ set_timeout( t ); }
-        else /*-*/ { set_timeout(0UL); }} next(); return 1; } 
-    
+    int await( T cb, const V&... args ) const {
+        if( cb(args...)>=0 ){ next(); return 1; } 
     return -1; }
 
     /*─······································································─*/
@@ -495,13 +490,8 @@ public:
     /*─······································································─*/
 
     template< class T, class... V > 
-    int await( T cb, const V&... args ) const { int c=0;
-
-        if ((c =cb(args...))>=0 ){
-        if ( c==1 ){ auto t = coroutine::getno().delay;
-        if ( t >0 ){ set_timeout( t ); }
-        else /*-*/ { set_timeout(0UL); }} next(); return 1; } 
-    
+    int await( T cb, const V&... args ) const {
+        if( cb(args...)>=0 ){ next(); return 1; } 
     return -1; }
 
     /*─······································································─*/
@@ -799,13 +789,8 @@ public:
     /*─······································································─*/
 
     template< class T, class... V > 
-    int await( T cb, const V&... args ) const { int c=0;
-
-        if ((c =cb(args...))>=0 ){
-        if ( c==1 ){ auto t = coroutine::getno().delay;
-        if ( t >0 ){ set_timeout( t ); }
-        else /*-*/ { set_timeout(0UL); }} next(); return 1; } 
-    
+    int await( T cb, const V&... args ) const {
+        if( cb(args...)>=0 ){ next(); return 1; } 
     return -1; }
 
     /*─······································································─*/
@@ -942,13 +927,8 @@ public:
     /*─······································································─*/
 
     template< class T, class... V > 
-    int await( T cb, const V&... args ) const { int c=0;
-
-        if ((c =cb(args...))>=0 ){
-        if ( c==1 ){ auto t = coroutine::getno().delay;
-        if ( t >0 ){ set_timeout( t ); }
-        else /*-*/ { set_timeout(0UL); }} next(); return 1; } 
-    
+    int await( T cb, const V&... args ) const {
+        if( cb(args...)>=0 ){ next(); return 1; } 
     return -1; }
 
 };}

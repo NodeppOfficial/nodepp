@@ -58,7 +58,7 @@ protected:
 
     inline int blocked_queue_next() const {
         
-        auto t = process::now();
+        auto t = process::now      ();
         auto x = obj->blocked.first(); 
 
         if( x == nullptr )/**/{ return -1; }
@@ -94,15 +94,14 @@ protected:
 
         uchar_64 d=0; while( ([&](){ do {
             
-            do{ int  c = y->data   .first(); 
-                auto z = coroutine::getno();
+            do{ int  c = y->data.first     (); 
+                auto z = coroutine::timeout();
 
-            if( c==1 && ( z.flag & coroutine::STATE::CO_STATE_DELAY ) )
-              { d=z.delay; goto GOT3; } switch(c) {
-                case  1  : goto GOT1;   break;
-                case -1  : goto GOT2;   break;
-                case  0  : goto GOT4;   break;
-            } } while(0) ;
+            if( c>1 && z>0 ){ d=z; goto GOT3; } switch(c) {
+                default : goto GOT1; break;
+                case -1 : goto GOT2; break;
+                case  0 : goto GOT4; break;
+            } } while(0);
 
             break; GOT1:;
 
@@ -261,8 +260,8 @@ public: loop_t() noexcept : obj( 0UL ) {}
 
         while( ([&](){ do {
             
-            do{ int c=x->data.first(); switch(c) {
-                case  1 : goto GOT1; break;
+            do{ switch( x->data.first() ) {
+                default : goto GOT1; break;
                 case -1 : goto GOT2; break;
                 case  0 : goto GOT3; break;
             } } while(0);
